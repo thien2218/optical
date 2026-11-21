@@ -36,7 +36,7 @@ function setup() {
   return { tool, renderCall, renderResult };
 }
 
-function text(component: { render(width: number): string[] } | undefined) {
+function text(component: { render(width: number): readonly string[] } | undefined) {
   return stripTerminalSequences(component?.render(120).join("\n") ?? "").trimEnd();
 }
 

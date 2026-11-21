@@ -12,7 +12,7 @@ beforeEach(() => {
   theme = { fg: vi.fn<Theme["fg"]>((_color, text) => text) } as unknown as Theme;
 });
 
-function lines(component: { render(width: number): string[] }, width = 40) {
+function lines(component: { render(width: number): readonly string[] }, width = 40) {
   return component.render(width).map((line) => stripTerminalSequences(line).trimEnd());
 }
 
