@@ -90,24 +90,22 @@ This is a Tree-sitter heuristic, not a complete usage search or impact analysis:
 
 Output reports unresolved calls in expanded symbols, skipped files or discovery errors, and truncation when encountered. Missing parsers or unreadable files can hide calls. A 500-node cap and a 32 KiB output budget limit the tree independently of `maxDepth`; no resolved callers or callees does not prove there are none.
 
-### Patch edits for GPT models
+### Experimental anchor patches
 
-GPT models are trained to edit code with patches. The `patch` tool gives them that format: one patch that can add, update, move, and delete several files, so a change that would otherwise take several edit calls takes one:
+Editing a file normally means the model repeats the text it wants to replace. The experimental `patch` tool lets it name only where that text starts and ends, so replacing a long block costs a few words instead of the whole block:
 
 ```text
-*** Begin Patch
-*** Update File: src/app.py
-@@ def greet():
--    print("Hi")
-+    print("Hello")
-*** Add File: docs/hello.txt
-+Hello
-*** End Patch
+{ file: string, edits: Array<{ start: string, end: string, text: string } | { appendTo: string, text: string }> }
 ```
 
-Every file in the patch is checked before anything is written, so a patch that does not match leaves all files unchanged. If a write fails partway, files already written are restored. Updated files keep their byte order mark, and lines outside the patched regions keep their line endings.
+- A `start`/`end` edit replaces everything from `start` through `end`, both included, with `text`. Empty `text` deletes the range.
+- An `appendTo` edit inserts `text` immediately after its anchor, with no added formatting.
+- Anchors are literal text. `appendTo` must match exactly one place. In a range, `start` or `end` must be unique: a unique `start` selects the first `end` after it; otherwise a unique `end` selects the nearest `start` before it.
+- Matching tolerates trailing whitespace and typographic quote, dash, and space differences.
 
-In surgent, GPT models get `patch` in place of `edit` and `write` when the agent is allowed to write files; other models keep `edit` and `write`. In Pi, `patch` is available to every model alongside `edit` and `write`.
+Every edit in a call is resolved against the file as it was before the call. If an anchor is missing or ambiguous, or two edits overlap or insert at the same position, nothing is written. The file must already exist and be UTF-8 text; `patch` does not create files.
+
+In surgent, `patch` replaces `edit` for every model. In Pi, `patch` is available alongside `edit` and `write`.
 
 ### Compact command output
 
