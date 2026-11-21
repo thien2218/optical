@@ -58,6 +58,7 @@ describe("agent discovery", () => {
     ["bash: [true]", "double-quoted"],
     ["bash: [\"echo hi\",]", "double-quoted"],
     ["thinking_level: extreme", "Thinking level"],
+    ["hidden: yes", "hidden must be true or false"],
     ["tools [read]", "Invalid metadata line"],
   ])("reports malformed metadata %s without loading unrestricted agent", async (metadata, reason) => {
     const workspace = await agentWorkspace();
@@ -112,6 +113,13 @@ describe("agent discovery", () => {
 
     await expect(loadAgents(workspace.cwd, "scout")).rejects.toThrow("tools must be an array");
   });
+
+  it("rejects a non-boolean hidden override for built-in agents", async () => {
+    const workspace = await agentWorkspace();
+    await writeFile(getPiPath("settings"), JSON.stringify({ agent: { meta: { scout: { hidden: "true" } } } }));
+
+    await expect(loadAgents(workspace.cwd, "scout")).rejects.toThrow("hidden must be true or false");
+  });
 });
 
 describe("agent file changes", () => {
@@ -155,6 +163,21 @@ describe("agent file changes", () => {
     expect(reloaded.meta).toEqual({ description: "Probe", bash, "files.read": ["C:/repo/**", "src/a,b.ts"], "files.write": [] });
     expect(reloaded.body).toBe(agent.body);
     expect(await readFile(filePath, "utf8")).toContain('files.read: ["C:/repo/**", "src/a,b.ts"]');
+  });
+
+  it("round-trips the hidden flag", async () => {
+    const workspace = await agentWorkspace();
+    const filePath = await createAgentFile(workspace.cwd, "probe");
+    const [agent] = await loadAgents(workspace.cwd, "probe");
+
+    await writeAgentMeta(agent, { description: "Probe", hidden: true });
+
+    expect(await readFile(filePath, "utf8")).toContain("hidden: true");
+    expect((await loadAgents(workspace.cwd, "probe"))[0].meta).toEqual({ description: "Probe", hidden: true });
+
+    await writeAgentMeta(agent, { description: "Probe" });
+
+    expect(await readFile(filePath, "utf8")).not.toContain("hidden");
   });
 
   it("normalizes backslashes when reading hand-edited quoted file arrays", async () => {

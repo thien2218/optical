@@ -46,6 +46,22 @@ describe("agent restriction fields", () => {
   });
 });
 
+describe("agent hidden field", () => {
+  it.each([[undefined, 0], [false, 0], [true, 1]])("renders hidden %s as a toggle at index %i", (hidden, initialIndex) => {
+    const form = getAgentConfigForm("probe", { description: "Probe", hidden }, false);
+
+    expect(form.fields.find((field) => field.key === "hidden")?.mode)
+      .toEqual({ type: "toggle", values: [false, true], initialIndex });
+  });
+
+  it("stores hidden only when enabled", () => {
+    const form = getAgentConfigForm("probe", { description: "Probe" }, false);
+
+    expect(form.parseOnSave!({ description: "Probe", hidden: "true" })).toEqual({ description: "Probe", hidden: true });
+    expect(form.parseOnSave!({ description: "Probe", hidden: "false" })).toEqual({ description: "Probe" });
+  });
+});
+
 describe("file tool selection", () => {
   it.each([
     ["gpt-5", ["read", "edit", "write", "bash"]],

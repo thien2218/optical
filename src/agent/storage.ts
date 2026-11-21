@@ -100,7 +100,7 @@ export async function loadAgents(cwd: string, name?: string): Promise<[Agent, ..
 
 export async function loadSubagentPrompt(cwd: string): Promise<string> {
   const list = (await loadAgents(cwd))
-    .filter(({ name }) => name !== DEFAULT_AGENT)
+    .filter(({ name, meta }) => name !== DEFAULT_AGENT && !meta.hidden)
     .map((agent) => `- ${agent.name}: ${agent.meta.description}`)
     .join("\n");
   return `${SUBAGENT_PROMPT}\n${list}`;

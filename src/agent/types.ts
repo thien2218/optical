@@ -10,6 +10,7 @@ export interface AgentMeta {
   "files.write"?: string[];
   model?: string;
   thinking_level?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+  hidden?: boolean;
 }
 
 export interface Agent {

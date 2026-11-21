@@ -13,6 +13,7 @@ export const META_KEYS = new Set<keyof AgentMeta>([
   "files.write",
   "model",
   "thinking_level",
+  "hidden",
 ]);
 
 const FRONTMATTER_BLOCK = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
@@ -83,6 +84,9 @@ export function validateAgentMeta(meta: AgentMeta) {
   if (meta.thinking_level !== undefined && !THINKING_LEVELS.includes(meta.thinking_level)) {
     throw new Error(`Thinking level must be ${THINKING_LEVELS.join(", ")}.`);
   }
+  if (meta.hidden !== undefined && typeof meta.hidden !== "boolean") {
+    throw new Error("hidden must be true or false.");
+  }
   for (const field of ["files.read", "files.write"] as const) {
     if (meta[field]) meta[field] = meta[field].map((entry) => entry.replace(/\\/g, "/"));
   }
@@ -108,6 +112,9 @@ export function parseAgentConfig(content: string, filePath: string): Agent {
       (meta as Record<string, string[]>)[key] = parseAgentList(key as keyof AgentMeta, value);
     } else if (STRING_KEYS.has(key as keyof AgentMeta)) {
       (meta as Record<string, string>)[key] = value.replace(QUOTED_STRING, "");
+    } else if (key === "hidden") {
+      if (value !== "true" && value !== "false") throw new Error("hidden must be true or false.");
+      meta.hidden = value === "true";
     }
   }
 
