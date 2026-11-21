@@ -6,6 +6,7 @@ export const PERMISSIVE_TOOLS = {
   inspect: "file",
   write: "file",
   edit: "file",
+  patch: "file",
   bash: "bash",
   web_fetch: "web",
   read_mcp_resource: "mcp",

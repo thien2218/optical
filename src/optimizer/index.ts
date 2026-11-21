@@ -5,8 +5,8 @@ import reducer from "./reducer/index.js";
 import mapper from "./mapper/index.js";
 import inspect from "./inspector/index.js";
 import grammar from "./grammar/index.js";
-import patch from "./patcher/index.js";
 import move from "./experiment/mover/index.js";
+import patch from "./experiment/patcher/index.js";
 import callTree from "./experiment/tracer/index.js";
 
 export default function (pi: ExtensionAPI) {
@@ -17,8 +17,8 @@ export default function (pi: ExtensionAPI) {
   mapper(pi);
 
   pi.registerTool(inspect);
-  pi.registerTool(patch);
   // Experiments
+  pi.registerTool(patch);
   pi.registerTool(move);
   pi.registerTool(callTree);
 }

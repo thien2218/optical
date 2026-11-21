@@ -31,9 +31,10 @@ describe("real CLI startup", () => {
 
     const activeTools = JSON.parse(await readFile(toolsPath, "utf8"));
     expect(activeTools).toEqual(expect.arrayContaining([
-      "read", "write", "edit", "bash", "code_map", "inspect", "subagent", "questionnaire",
+      "read", "write", "patch", "bash", "code_map", "inspect", "subagent", "questionnaire",
       "web_search", "web_fetch",
     ]));
+    expect(activeTools).not.toContain("edit");
     expect(activeTools).not.toContain("grep");
     expect(await readdir(join(fixture.workspace, ".pi"))).toEqual(expect.arrayContaining(["agents", "settings.json"]));
     const settingsPath = join(fixture.home, ".pi", "agent", "settings.json");

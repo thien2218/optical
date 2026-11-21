@@ -28,7 +28,7 @@ interface OtherCheck extends CheckBase {
 }
 
 export interface FileCheck extends CheckBase {
-  toolName: "read" | "write" | "edit";
+  toolName: "read" | "write" | "edit" | "patch";
   category: "file";
   operation: FileOp;
   relative: string;

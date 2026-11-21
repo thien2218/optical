@@ -48,11 +48,7 @@ export default async function (pi: ExtensionAPI) {
     api: "surgent-e2e-scripted",
     baseUrl: "https://surgent-e2e.invalid",
     apiKey: "fake-e2e-key",
-    models: [
-      scriptedModel("scripted", "Offline scripted model"),
-      // A "gpt-" id makes surgent replace edit and write with patch.
-      scriptedModel("scripted-gpt-5", "Offline scripted GPT model"),
-    ],
+    models: [scriptedModel("scripted", "Offline scripted model")],
     streamSimple(model, context, options) {
       const stream = createAssistantMessageEventStream();
       const message: AssistantMessage = {

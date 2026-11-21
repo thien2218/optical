@@ -70,18 +70,12 @@ describe("SDK session configuration", () => {
   });
 
   it.each([
-    { modelId: "gpt-5", tools: ["read", "edit", "write"], expected: ["read", "patch"] },
-    { modelId: "gpt-5", tools: ["read", "edit"], expected: ["read", "edit"] },
-    { modelId: "claude-sonnet-4-5", tools: ["read", "patch"], expected: ["read", "edit", "write"] },
-  ])("activates $expected for $modelId with profile tools $tools", async ({ modelId, tools, expected }) => {
+    { tools: ["read", "edit", "write"], expected: ["read", "patch", "write"] },
+    { tools: ["read", "write"], expected: ["read", "write"] },
+    { tools: ["read", "patch"], expected: ["read", "patch"] },
+  ])("activates $expected for profile tools $tools", async ({ tools, expected }) => {
     const fixture = await setup();
     fixture.runtime.meta.tools = tools;
-    const original = vi.mocked(createAgentSession).getMockImplementation()!;
-    vi.mocked(createAgentSession).mockImplementation(async (options) => {
-      const result = await original(options);
-      Object.assign(result.session, { model: { id: modelId } });
-      return result;
-    });
 
     await createSdkSession(fixture.request, fixture.runtime);
 

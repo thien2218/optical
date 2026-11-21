@@ -96,6 +96,11 @@ export async function getPermissionCheck(
       check.purpose = `Write content to file ${check.raw}`;
       fileOp = "write";
       break;
+    case "patch":
+      check.raw = input.file as string;
+      check.purpose = `Write content to file ${check.raw}`;
+      fileOp = "write";
+      break;
     case "bash":
       check.raw = input.command as string;
       check.purpose = input.purpose as string;

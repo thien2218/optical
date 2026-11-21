@@ -125,6 +125,6 @@ export async function createSdkSession(
 
   const availableTools = session.getAllTools().map((tool) => tool.name);
   const activeTools = runtime.meta.tools ?? availableTools;
-  session.setActiveToolsByName(selectTools(activeTools, session.model?.id));
+  session.setActiveToolsByName(selectTools(activeTools));
   return session;
 }
