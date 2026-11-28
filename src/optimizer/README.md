@@ -57,12 +57,12 @@ C headers (`.h`) are read with the C++ parser, which also understands C.
 Editing a file normally means the model repeats the text it wants to replace. The experimental `patch` tool lets it name only where that text starts and ends, so replacing a long block costs a few words instead of the whole block:
 
 ```text
-{ file: string, edits: Array<{ start: string, end: string, text: string } | { appendTo: string, text: string }> }
+{ file: string, edits: Array<{ startText: string, endText: string, replacement: string } | { afterText: string, insert: string }> }
 ```
 
-- A `start`/`end` edit replaces everything from `start` through `end`, both included, with `text`. Empty `text` deletes the range.
-- An `appendTo` edit inserts `text` immediately after its anchor, with no added formatting.
-- Anchors are literal text. `appendTo` must match exactly one place. In a range, `start` or `end` must be unique: a unique `start` selects the first `end` after it; otherwise a unique `end` selects the nearest `start` before it.
+- A `startText`/`endText` edit replaces everything from `startText` through `endText`, both included, with `replacement`. Empty `replacement` deletes the range.
+- An `afterText` edit inserts `insert` immediately after its anchor, with no added formatting.
+- Anchors are literal text. `afterText` must match exactly one place. In a range, `startText` or `endText` must be unique: a unique `startText` selects the first `endText` after it; otherwise a unique `endText` selects the nearest `startText` before it.
 - Matching tolerates trailing whitespace and typographic quote, dash, and space differences.
 
 Every edit in a call is resolved against the file as it was before the call. If an anchor is missing or ambiguous, or two edits overlap or insert at the same position, nothing is written. The file must already exist and be UTF-8 text; `patch` does not create files.
