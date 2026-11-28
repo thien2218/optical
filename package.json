@@ -43,9 +43,9 @@
     "vitest": "5.0.1"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "^1.6.0",
-    "@earendil-works/pi-coding-agent": "^1.6.0",
-    "@earendil-works/pi-tui": "^1.6.0",
+    "@earendil-works/pi-ai": "^1.7.0",
+    "@earendil-works/pi-coding-agent": "^1.7.0",
+    "@earendil-works/pi-tui": "^1.7.0",
     "@mendable/firecrawl-js": "^4.42.4",
     "@modelcontextprotocol/sdk": "^1.32.0",
     "@tavily/core": "^0.7.13",
