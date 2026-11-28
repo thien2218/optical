@@ -201,8 +201,8 @@ describe("offline CLI agent journeys", () => {
     const fixture = await setupCli();
     await writeFile(join(fixture.workspace, "notes.txt"), "draft notes\n");
     const edits: PatchInput["edits"] = [
-      { start: "draft", end: "notes", text: "final" },
-      { appendTo: "\n", text: "added\n" },
+      { startText: "draft", endText: "notes", replacement: "final" },
+      { afterText: "\n", insert: "added\n" },
     ];
     // The scripted provider fails the turn if `patch` is not an active tool.
     const session = await startAgent(
@@ -251,7 +251,7 @@ describe("offline CLI agent journeys", () => {
       JSON.stringify({ file: { "blocked.txt": "deny" } }),
     );
     await writeFile(join(fixture.workspace, "blocked.txt"), "Keep this content\n");
-    const edits: PatchInput["edits"] = [{ start: "Keep", end: "content", text: "Unwanted change" }];
+    const edits: PatchInput["edits"] = [{ startText: "Keep", endText: "content", replacement: "Unwanted change" }];
     const session = await startAgent(
       fixture,
       [

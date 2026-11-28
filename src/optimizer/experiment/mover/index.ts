@@ -13,25 +13,20 @@ function withLocks<Result>(paths: string[], work: () => Promise<Result>): Promis
 const moveSchema = Type.Object({
   source: Type.Object({
     file: Type.String({ description: "Existing source file, relative to cwd or absolute" }),
-    start: Type.String({
-      description: "Literal beginning of block (included); start or end must be unique",
+    startText: Type.String({
+      description: "Literal start of moved block, inclusive",
       minLength: 1,
     }),
-    end: Type.String({
-      description: "Literal end of block (included). Unique start selects first end after it; otherwise unique end selects nearest start before it",
-      minLength: 1,
-    }),
+    endText: Type.String({ description: "Literal end of moved block, inclusive", minLength: 1 }),
   }),
   dest: Type.Object({
-    file: Type.String({ description: "Existing destination file, possibly source file" }),
-    after: Type.String({
-      description: "Unique literal anchor; insert immediately after it, with no added formatting",
+    file: Type.String({ description: "Existing destination file; may be the source file" }),
+    afterText: Type.String({
+      description: "Unique literal anchor to insert block as-is immediately after",
       minLength: 1,
     }),
   }),
-  duplicate: Type.Optional(
-    Type.Boolean({ description: "Copy the block instead of moving it; defaults to false" }),
-  ),
+  duplicate: Type.Optional(Type.Boolean({ description: "Copy the block instead of moving it" })),
 });
 
 export type MoveInput = Static<typeof moveSchema>;
@@ -40,7 +35,7 @@ const move = defineTool({
   name: "move",
   label: "move",
   description:
-    "Move existing text without reproducing it. Supports same-file and cross-file operations. Resolves all anchors before writing; rolls back writes on failure.",
+    "Move block of text within or across files using boundary anchors instead of reproducing it. Start or end text must be unique.",
   parameters: moveSchema,
   async execute(_toolCallId, params, signal, _onUpdate, ctx) {
     signal?.throwIfAborted();
@@ -66,8 +61,8 @@ const move = defineTool({
 
       const original = sourceBytes.toString("utf8");
       const destination = destBytes.toString("utf8");
-      const range = findRange(original, params.source.start, params.source.end, "source");
-      const insertion = findAnchor(destination, params.dest.after, "dest.after").end;
+      const range = findRange(original, params.source.startText, params.source.endText, "source");
+      const insertion = findAnchor(destination, params.dest.afterText, "dest.afterText").end;
       const block = original.slice(range.start, range.end);
       const changes = new Map<string, { before: string; after: string }>();
 

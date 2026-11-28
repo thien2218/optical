@@ -6,8 +6,8 @@ import { block, structured } from "./results.js";
 export default function (pi: ExtensionAPI) {
   pi.on("tool_call", async (event, _ctx) => {
     if (
-      isToolCallEventType<"patch", { edits: { text: string }[] }>("patch", event) &&
-      event.input.edits.some((edit) => containSecrets(edit.text))
+      isToolCallEventType<"patch", { edits: { replacement?: string; insert?: string }[] }>("patch", event) &&
+      event.input.edits.some((edit) => containSecrets(edit.replacement ?? edit.insert ?? ""))
     ) {
       return { block: true, reason: "Secrets detected in patch content" };
     } else if (isToolCallEventType("write", event) && containSecrets(event.input.content)) {

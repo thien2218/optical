@@ -58,25 +58,25 @@ describe("secret-bearing tool calls", () => {
   );
 
   it.each([
-    ["a range replacement", (text: string) => ({ start: "token", end: "old", text })],
-    ["an insertion", (text: string) => ({ appendTo: "token = old", text })],
+    ["a range replacement", (text: string) => ({ startText: "token", endText: "old", replacement: text })],
+    ["an insertion", (text: string) => ({ afterText: "token = old", insert: text })],
   ])("blocks the entire patch when %s writes a secret", async (_case, edit) => {
     const { call } = setup();
     const input = {
       file: "a.txt",
-      edits: [{ appendTo: "safe", text: "safe" }, edit(`token = ${secret}`)],
+      edits: [{ afterText: "safe", insert: "safe" }, edit(`token = ${secret}`)],
     };
 
     const result = await call("patch", input);
 
     expect(result).toEqual({ block: true, reason: "Secrets detected in patch content" });
     expect(JSON.stringify(result)).not.toContain(secret);
-    expect(input.edits[1]?.text).toContain(secret);
+    expect(JSON.stringify(input.edits[1])).toContain(secret);
   });
 
   it.each([
-    ["range", { start: secret, end: secret, text: "safe" }],
-    ["insertion", { appendTo: secret, text: "safe" }],
+    ["range", { startText: secret, endText: secret, replacement: "safe" }],
+    ["insertion", { afterText: secret, insert: "safe" }],
   ])("allows a patch whose secret appears only in %s anchors", async (_case, edit) => {
     const { call } = setup();
 

@@ -28,7 +28,7 @@ function setup({
         type: "tool_call",
         toolCallId: "patch",
         toolName: "patch",
-        input: { file, edits: [{ appendTo: "anchor", text: "added" }] },
+        input: { file, edits: [{ afterText: "anchor", insert: "added" }] },
       } as ToolCallEvent,
       ctx,
     );

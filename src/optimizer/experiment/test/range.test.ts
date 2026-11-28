@@ -22,13 +22,13 @@ describe.each(["move", "patch"] as const)("%s boundary matching", (tool) => {
       run: (start: string, end: string) => {
         if (tool === "move") {
           return move.execute("range-test", {
-            source: { file: "source", start, end },
-            dest: { file: "dest", after: "target" },
+            source: { file: "source", startText: start, endText: end },
+            dest: { file: "dest", afterText: "target" },
           }, undefined, undefined, context);
         }
         return patch.execute("range-test", {
           file: "source",
-          edits: [{ start, end, text: "" }],
+          edits: [{ startText: start, endText: end, replacement: "" }],
         }, undefined, undefined, context);
       },
       contents: (file: string) => readFile(join(root, file), "utf8"),
@@ -52,8 +52,8 @@ describe.each(["move", "patch"] as const)("%s boundary matching", (tool) => {
 
   it.each([
     { original: "start-one-start-END— END-", start: "start-", end: "END-", error: "ambiguous" },
-    { original: "END[start[tail", start: "[", end: "END", error: "start was not found before end" },
-    { original: "ababc", start: "ab", end: "babc", error: "start was not found before end" },
+    { original: "END[start[tail", start: "[", end: "END", error: "startText was not found before endText" },
+    { original: "ababc", start: "ab", end: "babc", error: "startText was not found before endText" },
   ])("rejects unresolved boundaries in '$original' without writing", async ({ original, start, end, error }) => {
     const fixture = await setup(original);
 

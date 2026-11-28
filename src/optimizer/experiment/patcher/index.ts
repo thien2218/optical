@@ -11,27 +11,28 @@ const patchSchema = Type.Object({
     Type.Union([
       Type.Object(
         {
-          start: Type.String({
-            description: "Literal start anchor, included; start or end must be unique",
+          startText: Type.String({
+            description: "Literal start of replaced range, inclusive",
             minLength: 1,
           }),
-          end: Type.String({
-            description: "Literal end anchor, included. Unique start selects first end after it; otherwise unique end selects nearest start before it",
+          endText: Type.String({
+            description: "Literal end of replaced range, inclusive",
             minLength: 1,
           }),
-          text: Type.String({ description: "Replacement text; empty deletes the range" }),
+          replacement: Type.String({ description: "Replacement text; empty deletes the range" }),
         },
-        { additionalProperties: false },
+        { additionalProperties: false, description: "Replace text in range" },
       ),
       Type.Object(
         {
-          appendTo: Type.String({
-            description: "Unique literal anchor to insert immediately after",
-            minLength: 1,
-          }),
-          text: Type.String({ description: "Text to insert verbatim" }),
+          afterText: Type.String({ description: "Unique literal anchor", minLength: 1 }),
+          insert: Type.String({ description: "Text to insert verbatim" }),
         },
-        { additionalProperties: false },
+        {
+          additionalProperties: false,
+          description:
+            "Insert text immediately after anchor. Use for pure insertions instead of replacing range with re-emitted surrounding text",
+        },
       ),
     ]),
     { minItems: 1 },
@@ -43,28 +44,28 @@ export type PatchInput = Static<typeof patchSchema>;
 const patch = defineTool({
   name: "patch",
   label: "patch",
-  description:
-    "Edit file using boundary anchors instead of reproducing old text.",
+  description: "Edit file using boundary anchors instead of reproducing old text.",
   parameters: patchSchema,
   async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-    signal?.throwIfAborted();
     if (!params.edits.length) throw new Error("patch requires at least one edit");
+    signal?.throwIfAborted();
     const file = normalizeToolPath(params.file, ctx.cwd);
 
     return withFileMutationQueue(file, async () => {
       signal?.throwIfAborted();
       const bytes = await readFile(file);
       if (!isUtf8(bytes)) throw new Error("patch requires a UTF-8 text file");
+
       const original = bytes.toString("utf8");
       const changes = params.edits
         .map((edit, index) => {
           const label = `edits[${index}]`;
-          if ("appendTo" in edit) {
-            const position = findAnchor(original, edit.appendTo, `${label}.appendTo`).end;
-            return { start: position, end: position, text: edit.text };
+          if ("afterText" in edit) {
+            const position = findAnchor(original, edit.afterText, `${label}.afterText`).end;
+            return { start: position, end: position, text: edit.insert };
           }
-          const range = findRange(original, edit.start, edit.end, label);
-          return { ...range, text: edit.text };
+          const range = findRange(original, edit.startText, edit.endText, label);
+          return { ...range, text: edit.replacement };
         })
         .sort((left, right) => left.start - right.start || left.end - right.end);
 

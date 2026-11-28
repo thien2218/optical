@@ -41,7 +41,7 @@ describe("experimental patch tool", () => {
   ])("replaces the inclusive range with '$text'", async ({ text, expected }) => {
     const fixture = await setup();
 
-    const result = await fixture.run([{ start: "[", end: "]", text }]);
+    const result = await fixture.run([{ startText: "[", endText: "]", replacement: text }]);
 
     expect(await fixture.contents()).toBe(expected);
     expect(result.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("Successfully") });
@@ -50,14 +50,14 @@ describe("experimental patch tool", () => {
   it("inserts verbatim after a unique literal anchor without adding formatting", async () => {
     const fixture = await setup(".*[body]after");
 
-    await fixture.run([{ appendTo: ".*", text: "\tinsert\r\n" }], "@file");
+    await fixture.run([{ afterText: ".*", insert: "\tinsert\r\n" }], "@file");
 
     expect(await fixture.contents()).toBe(".*\tinsert\r\n[body]after");
   });
 
   it.each([
-    { edits: [{ appendTo: " ", text: "!" }], expected: "prefix !body\tend" },
-    { edits: [{ start: " ", end: "\t", text: "new" }], expected: "prefixnewend" },
+    { edits: [{ afterText: " ", insert: "!" }], expected: "prefix !body\tend" },
+    { edits: [{ startText: " ", endText: "\t", replacement: "new" }], expected: "prefixnewend" },
   ])("accepts unique whitespace-only anchors without discarding their exact matches", async ({ edits, expected }) => {
     const fixture = await setup("prefix body\tend");
 
@@ -70,9 +70,9 @@ describe("experimental patch tool", () => {
     const fixture = await setup("a[old]b<old>c");
 
     await fixture.run([
-      { start: "<", end: ">", text: "[old]" },
-      { appendTo: "b", text: "!" },
-      { start: "[", end: "]", text: "first" },
+      { startText: "<", endText: ">", replacement: "[old]" },
+      { afterText: "b", insert: "!" },
+      { startText: "[", endText: "]", replacement: "first" },
     ]);
 
     expect(await fixture.contents()).toBe("afirstb![old]c");
@@ -82,9 +82,9 @@ describe("experimental patch tool", () => {
     const fixture = await setup();
 
     await expect(fixture.run([
-      { start: "[", end: "]", text: "introduced" },
-      { appendTo: "introduced", text: "!" },
-    ])).rejects.toThrow("appendTo was not found");
+      { startText: "[", endText: "]", replacement: "introduced" },
+      { afterText: "introduced", insert: "!" },
+    ])).rejects.toThrow("afterText was not found");
 
     expect(await fixture.contents()).toBe("before[body]after");
   });
@@ -92,7 +92,7 @@ describe("experimental patch tool", () => {
   it("selects the first end after the full start, even when that end needs fuzzy matching", async () => {
     const fixture = await setup("END[one—two-END");
 
-    await fixture.run([{ start: "[", end: "-", text: "new" }]);
+    await fixture.run([{ startText: "[", endText: "-", replacement: "new" }]);
 
     expect(await fixture.contents()).toBe("ENDnewtwo-END");
   });
@@ -100,7 +100,7 @@ describe("experimental patch tool", () => {
   it("does not reuse the start occurrence as the end", async () => {
     const fixture = await setup("a|z");
 
-    await expect(fixture.run([{ start: "|", end: "|", text: "new" }])).rejects.toThrow("end was not found");
+    await expect(fixture.run([{ startText: "|", endText: "|", replacement: "new" }])).rejects.toThrow("endText was not found");
     expect(await fixture.contents()).toBe("a|z");
 
   });
@@ -108,19 +108,19 @@ describe("experimental patch tool", () => {
   it("does not select an end overlapping the full start anchor", async () => {
     const fixture = await setup("abc-tail-bc!");
 
-    await fixture.run([{ start: "abc", end: "bc", text: "new" }]);
+    await fixture.run([{ startText: "abc", endText: "bc", replacement: "new" }]);
 
     expect(await fixture.contents()).toBe("new!");
   });
 
   it.each([
     { edits: [], error: "at least one edit" },
-    { edits: [{ start: "", end: "]", text: "new" }], error: "start must not be empty" },
-    { edits: [{ start: "[", end: "", text: "new" }], error: "end must not be empty" },
-    { edits: [{ appendTo: "", text: "new" }], error: "appendTo must not be empty" },
-    { edits: [{ start: "missing", end: "]", text: "new" }], error: "start was not found" },
-    { edits: [{ start: "[", end: "missing", text: "new" }], error: "end was not found" },
-    { edits: [{ appendTo: "missing", text: "new" }], error: "appendTo was not found" },
+    { edits: [{ startText: "", endText: "]", replacement: "new" }], error: "startText must not be empty" },
+    { edits: [{ startText: "[", endText: "", replacement: "new" }], error: "endText must not be empty" },
+    { edits: [{ afterText: "", insert: "new" }], error: "afterText must not be empty" },
+    { edits: [{ startText: "missing", endText: "]", replacement: "new" }], error: "startText was not found" },
+    { edits: [{ startText: "[", endText: "missing", replacement: "new" }], error: "endText was not found" },
+    { edits: [{ afterText: "missing", insert: "new" }], error: "afterText was not found" },
   ])("rejects invalid input without changing the file: $error", async ({ edits, error }) => {
     const fixture = await setup();
 
@@ -130,9 +130,9 @@ describe("experimental patch tool", () => {
   });
 
   it.each([
-    { original: "[one][two]", edits: [{ start: "[", end: "]", text: "new" }] },
-    { original: "target— target-", edits: [{ appendTo: "target-", text: "!" }] },
-    { original: "aaa", edits: [{ appendTo: "aa", text: "!" }] },
+    { original: "[one][two]", edits: [{ startText: "[", endText: "]", replacement: "new" }] },
+    { original: "target— target-", edits: [{ afterText: "target-", insert: "!" }] },
+    { original: "aaa", edits: [{ afterText: "aa", insert: "!" }] },
   ])("rejects ambiguous anchors, including fuzzy and overlapping occurrences", async ({ original, edits }) => {
     const fixture = await setup(original);
 
@@ -142,9 +142,9 @@ describe("experimental patch tool", () => {
   });
 
   it.each([
-    [{ start: "[", end: "]", text: "first" }, { start: "body", end: "after", text: "second" }],
-    [{ start: "[", end: "]", text: "first" }, { start: "body", end: "]", text: "second" }],
-    [{ start: "[", end: "]", text: "first" }, { appendTo: "body", text: "inside" }],
+    [{ startText: "[", endText: "]", replacement: "first" }, { startText: "body", endText: "after", replacement: "second" }],
+    [{ startText: "[", endText: "]", replacement: "first" }, { startText: "body", endText: "]", replacement: "second" }],
+    [{ startText: "[", endText: "]", replacement: "first" }, { afterText: "body", insert: "inside" }],
   ] satisfies PatchInput["edits"][])("rejects overlapping replacements and interior insertions", async (...edits) => {
     const fixture = await setup();
 
@@ -157,8 +157,8 @@ describe("experimental patch tool", () => {
     const fixture = await setup();
 
     await expect(fixture.run([
-      { appendTo: "before", text: "first" },
-      { appendTo: "fore", text: "second" },
+      { afterText: "before", insert: "first" },
+      { afterText: "fore", insert: "second" },
     ])).rejects.toThrow("same position");
 
     expect(await fixture.contents()).toBe("before[body]after");
@@ -168,11 +168,11 @@ describe("experimental patch tool", () => {
     const fixture = await setup("prefix[a][b]suffix");
 
     await fixture.run([
-      { start: "[b", end: "]", text: "B" },
-      { appendTo: "[a]", text: "between" },
-      { appendTo: "[b]", text: "after" },
-      { start: "[a", end: "]", text: "A" },
-      { appendTo: "prefix", text: "before" },
+      { startText: "[b", endText: "]", replacement: "B" },
+      { afterText: "[a]", insert: "between" },
+      { afterText: "[b]", insert: "after" },
+      { startText: "[a", endText: "]", replacement: "A" },
+      { afterText: "prefix", insert: "before" },
     ]);
 
     expect(await fixture.contents()).toBe("prefixbeforeAbetweenBaftersuffix");
@@ -181,7 +181,7 @@ describe("experimental patch tool", () => {
   it("preserves outside bytes and inserted text when anchors need normalized matching", async () => {
     const fixture = await setup("\ufeff😀intro \r\n[‘start’  \r\nbody\rend]尾\t \nlast\r\n");
 
-    await fixture.run([{ start: "['start'\n", end: "end]", text: "Ｎew\r\n\t" }]);
+    await fixture.run([{ startText: "['start'\n", endText: "end]", replacement: "Ｎew\r\n\t" }]);
 
     expect(await readFile(fixture.file)).toEqual(Buffer.from("\ufeff😀intro \r\nＮew\r\n\t尾\t \nlast\r\n"));
   });
@@ -191,7 +191,7 @@ describe("experimental patch tool", () => {
     const bytes = Buffer.from([0x5b, 0xff, 0x5d]);
     await writeFile(fixture.file, bytes);
 
-    await expect(fixture.run([{ start: "[", end: "]", text: "new" }])).rejects.toThrow("UTF-8");
+    await expect(fixture.run([{ startText: "[", endText: "]", replacement: "new" }])).rejects.toThrow("UTF-8");
 
     expect(await readFile(fixture.file)).toEqual(bytes);
   });
@@ -204,7 +204,7 @@ describe("experimental patch tool", () => {
       throw new Error("disk failure");
     });
 
-    await expect(fixture.run([{ start: "[", end: "]", text: "new" }])).rejects.toThrow("disk failure");
+    await expect(fixture.run([{ startText: "[", endText: "]", replacement: "new" }])).rejects.toThrow("disk failure");
 
     expect(await fixture.contents()).toBe("before[body]after");
   });
@@ -219,7 +219,7 @@ describe("experimental patch tool", () => {
       throw writeError;
     }).mockRejectedValueOnce(restoreError);
 
-    await expect(fixture.run([{ start: "[", end: "]", text: "new" }])).rejects.toMatchObject({
+    await expect(fixture.run([{ startText: "[", endText: "]", replacement: "new" }])).rejects.toMatchObject({
       message: expect.stringContaining("could not restore"),
       errors: [writeError, restoreError],
     });
@@ -232,7 +232,7 @@ describe("experimental patch tool", () => {
     const controller = new AbortController();
     controller.abort();
 
-    await expect(fixture.run([{ appendTo: "before", text: "!" }], "file", controller.signal)).rejects.toThrow();
+    await expect(fixture.run([{ afterText: "before", insert: "!" }], "file", controller.signal)).rejects.toThrow();
 
     expect(await fixture.contents()).toBe("before[body]after");
   });
@@ -242,7 +242,7 @@ describe("experimental patch tool", () => {
     await symlink(fixture.file, join(fixture.root, "alias"));
 
     await withFileMutationQueue(fixture.file, async () => {
-      const pending = fixture.run([{ appendTo: "queued", text: "!" }], "alias");
+      const pending = fixture.run([{ afterText: "queued", insert: "!" }], "alias");
       await writeFile(fixture.file, "queued");
       return { pending };
     }).then(({ pending }) => pending);
@@ -254,8 +254,8 @@ describe("experimental patch tool", () => {
     const fixture = await setup();
 
     await Promise.all([
-      fixture.run([{ appendTo: "before", text: "!" }]),
-      fixture.run([{ appendTo: "before", text: "!" }]),
+      fixture.run([{ afterText: "before", insert: "!" }]),
+      fixture.run([{ afterText: "before", insert: "!" }]),
     ]);
 
     expect(await fixture.contents()).toBe("before!![body]after");

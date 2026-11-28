@@ -24,8 +24,8 @@ async function setup(source = "before[block]after", dest = "target!") {
   await writeFile(join(root, "source"), source);
   await writeFile(join(root, "dest"), dest);
   const input: MoveInput = {
-    source: { file: "source", start: "[", end: "]" },
-    dest: { file: "dest", after: "target" },
+    source: { file: "source", startText: "[", endText: "]" },
+    dest: { file: "dest", afterText: "target" },
   };
   return {
     root,
@@ -52,7 +52,7 @@ describe("move tool", () => {
   ])("cuts within one file while adjusting destination offsets", async ({ source, expected }) => {
     const fixture = await setup(source);
 
-    await fixture.run({ ...fixture.input, dest: { file: "source", after: "target" } });
+    await fixture.run({ ...fixture.input, dest: { file: "source", afterText: "target" } });
 
     expect(await fixture.contents("source")).toBe(expected);
   });
@@ -60,7 +60,7 @@ describe("move tool", () => {
   it("copies within a block using the original destination", async () => {
     const fixture = await setup();
 
-    await fixture.run({ ...fixture.input, duplicate: true, dest: { file: "source", after: "block" } });
+    await fixture.run({ ...fixture.input, duplicate: true, dest: { file: "source", afterText: "block" } });
 
     expect(await fixture.contents("source")).toBe("before[block[block]]after");
   });
@@ -68,7 +68,7 @@ describe("move tool", () => {
   it("uses the first end after start, including when an earlier end needs fuzzy matching", async () => {
     const fixture = await setup("END[one—two-END");
 
-    await fixture.run({ ...fixture.input, source: { file: "source", start: "[", end: "-" } });
+    await fixture.run({ ...fixture.input, source: { file: "source", startText: "[", endText: "-" } });
 
     expect(await fixture.contents("dest")).toBe("target[one—!");
     expect(await fixture.contents("source")).toBe("ENDtwo-END");
@@ -77,7 +77,7 @@ describe("move tool", () => {
   it("does not reuse the start occurrence as the end", async () => {
     const fixture = await setup("a|z");
 
-    await expect(fixture.run({ ...fixture.input, source: { file: "source", start: "|", end: "|" } })).rejects.toThrow("source.end was not found");
+    await expect(fixture.run({ ...fixture.input, source: { file: "source", startText: "|", endText: "|" } })).rejects.toThrow("source.endText was not found");
     expect(await fixture.contents("source")).toBe("a|z");
   });
 
@@ -85,21 +85,21 @@ describe("move tool", () => {
     const source = "\ufeffintro\r\n[‘start’  \r\nbody\r\nend]tail";
     const fixture = await setup(source);
 
-    await fixture.run({ ...fixture.input, source: { file: "source", start: "['start'\n", end: "end]" } });
+    await fixture.run({ ...fixture.input, source: { file: "source", startText: "['start'\n", endText: "end]" } });
 
     expect(await fixture.contents("dest")).toBe("target[‘start’  \r\nbody\r\nend]!");
     expect(await fixture.contents("source")).toBe("\ufeffintro\r\ntail");
   });
 
   it.each([
-    { start: "missing", end: "]", after: "target", error: "source.start was not found" },
-    { start: "[", end: "missing", after: "target", error: "source.end was not found" },
-    { start: "[", end: "]", after: "missing", error: "dest.after was not found" },
+    { start: "missing", end: "]", after: "target", error: "source.startText was not found" },
+    { start: "[", end: "missing", after: "target", error: "source.endText was not found" },
+    { start: "[", end: "]", after: "missing", error: "dest.afterText was not found" },
     { start: "", end: "]", after: "target", error: "must not be empty" },
   ])("leaves files unchanged on invalid anchors: $error", async ({ start, end, after, error }) => {
     const fixture = await setup();
 
-    await expect(fixture.run({ ...fixture.input, source: { file: "source", start, end }, dest: { file: "dest", after } })).rejects.toThrow(error);
+    await expect(fixture.run({ ...fixture.input, source: { file: "source", startText: start, endText: end }, dest: { file: "dest", afterText: after } })).rejects.toThrow(error);
 
     expect(await fixture.contents("source")).toBe("before[block]after");
     expect(await fixture.contents("dest")).toBe("target!");
@@ -113,7 +113,7 @@ describe("move tool", () => {
     const fixture = await setup(source, dest);
     const after = dest.includes("target—") ? "target-" : "target";
 
-    await expect(fixture.run({ ...fixture.input, dest: { file: "dest", after } })).rejects.toThrow("ambiguous");
+    await expect(fixture.run({ ...fixture.input, dest: { file: "dest", afterText: after } })).rejects.toThrow("ambiguous");
 
     expect(await fixture.contents("source")).toBe(source);
     expect(await fixture.contents("dest")).toBe(dest);
@@ -123,7 +123,7 @@ describe("move tool", () => {
     const fixture = await setup();
     await symlink(join(fixture.root, "source"), join(fixture.root, "alias"));
 
-    await expect(fixture.run({ ...fixture.input, dest: { file: "alias", after: "block" } })).rejects.toThrow("into itself");
+    await expect(fixture.run({ ...fixture.input, dest: { file: "alias", afterText: "block" } })).rejects.toThrow("into itself");
 
     expect(await fixture.contents("source")).toBe("before[block]after");
   });
@@ -132,7 +132,7 @@ describe("move tool", () => {
     const fixture = await setup();
     await link(join(fixture.root, "source"), join(fixture.root, "alias"));
 
-    await expect(fixture.run({ ...fixture.input, dest: { file: "alias", after: "after" } })).rejects.toThrow("hard links");
+    await expect(fixture.run({ ...fixture.input, dest: { file: "alias", afterText: "after" } })).rejects.toThrow("hard links");
 
     expect(await fixture.contents("source")).toBe("before[block]after");
   });

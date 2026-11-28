@@ -95,18 +95,18 @@ export function findAnchor(
 }
 
 export function findRange(content: string, startAnchor: string, endAnchor: string, label: string): Span {
-  const matches = findMatches(content, startAnchor, `${label}.start`);
+  const matches = findMatches(content, startAnchor, `${label}.startText`);
   const starts = matches.flat();
-  if (!starts.length) throw new Error(`${label}.start was not found`);
+  if (!starts.length) throw new Error(`${label}.startText was not found`);
   if (matches.every((found) => found.length <= 1)) {
     const start = starts[0]!;
-    const end = findAnchor(content, endAnchor, `${label}.end`, start.end, true);
+    const end = findAnchor(content, endAnchor, `${label}.endText`, start.end, true);
     return { start: start.start, end: end.end };
   }
 
-  const end = findAnchor(content, endAnchor, `${label}.end`);
-  const preceding = findMatches(content, startAnchor, `${label}.start`, 0, end.start).flat();
-  if (!preceding.length) throw new Error(`${label}.start was not found before end`);
+  const end = findAnchor(content, endAnchor, `${label}.endText`);
+  const preceding = findMatches(content, startAnchor, `${label}.startText`, 0, end.start).flat();
+  if (!preceding.length) throw new Error(`${label}.startText was not found before endText`);
   const start = preceding.reduce((nearest, match) => (match.start > nearest.start ? match : nearest));
   return { start: start.start, end: end.end };
 }
