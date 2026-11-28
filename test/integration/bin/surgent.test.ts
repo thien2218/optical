@@ -117,9 +117,9 @@ describe("CLI bootstrap", () => {
 
     expect(fixture.run(["--mode", "json"]).status).toBe(0);
 
-    const prompt = await readFile(systemPath, "utf8");
-    expect(prompt).toContain('<optimization priority="second">');
-    expect(prompt).not.toContain("<subagent>");
+    expect(await readFile(systemPath, "utf8")).toBe(
+      "You are an agent running in coding agent harness `surgent`. Your role and instructions follow.\n",
+    );
   });
 
   it("rejects malformed settings without overwriting them or launching Pi", async () => {

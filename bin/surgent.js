@@ -30,6 +30,8 @@ const BUILT_IN_META = {
     tools: BASE_TOOLS.concat(["web_fetch", "web_search"]),
   },
 };
+const BASE_PROMPT =
+  "You are an agent running in coding agent harness `surgent`. Your role and instructions follow.\n";
 
 function isMissingFileError(error) {
   return Boolean(error) && typeof error === "object" && "code" in error && error.code === "ENOENT";
@@ -67,6 +69,17 @@ async function initLocalSettings(cwd) {
   } catch (error) {
     if (error?.code !== "EEXIST") throw error;
   }
+}
+
+async function writeSystemPrompt() {
+  const systemPath = resolve(GLOBAL_PI_DIR, "SYSTEM.md");
+  try {
+    if ((await readFile(systemPath, "utf8")) === BASE_PROMPT) return;
+  } catch (error) {
+    if (!isMissingFileError(error)) throw error;
+  }
+  await mkdir(GLOBAL_PI_DIR, { recursive: true });
+  await writeFile(systemPath, BASE_PROMPT);
 }
 
 async function getGitExcludePath(cwd) {
@@ -205,6 +218,7 @@ async function runRewrittenHelp(args) {
 }
 
 await initBuiltInMeta();
+await writeSystemPrompt();
 
 if (args.includes("--help") || args.includes("-h")) {
   await runRewrittenHelp(args);
