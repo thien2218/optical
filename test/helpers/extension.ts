@@ -4,6 +4,13 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { vi } from "vitest";
 
+export type ToolInput<Tool> = Tool extends {
+  execute: {
+    (id: string, params: infer Input, ...rest: any[]): any;
+    (id: string, params: any, ...rest: any[]): any;
+  };
+} ? Input : never;
+
 export function toolCapabilities(): Pick<ExtensionToolContext, "tools" | "executeTool"> {
   return {
     tools: [],

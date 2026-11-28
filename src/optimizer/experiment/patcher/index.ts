@@ -1,51 +1,47 @@
 import { isUtf8 } from "node:buffer";
 import { readFile, writeFile } from "node:fs/promises";
 import { defineTool, withFileMutationQueue } from "@earendil-works/pi-coding-agent";
-import { Type, type Static } from "typebox";
+import { Type } from "typebox";
 import { findAnchor, findRange } from "../mover/match.js";
 import { normalizeToolPath } from "../../../utils.js";
-
-const patchSchema = Type.Object({
-  file: Type.String({ description: "Existing file, relative to cwd or absolute" }),
-  edits: Type.Array(
-    Type.Union([
-      Type.Object(
-        {
-          startText: Type.String({
-            description: "Literal start of replaced range, inclusive",
-            minLength: 1,
-          }),
-          endText: Type.String({
-            description: "Literal end of replaced range, inclusive",
-            minLength: 1,
-          }),
-          replacement: Type.String({ description: "Replacement text; empty deletes the range" }),
-        },
-        { additionalProperties: false, description: "Replace text in range" },
-      ),
-      Type.Object(
-        {
-          afterText: Type.String({ description: "Unique literal anchor", minLength: 1 }),
-          insert: Type.String({ description: "Text to insert verbatim" }),
-        },
-        {
-          additionalProperties: false,
-          description:
-            "Insert text immediately after anchor. Use for pure insertions instead of replacing range with re-emitted surrounding text",
-        },
-      ),
-    ]),
-    { minItems: 1 },
-  ),
-});
-
-export type PatchInput = Static<typeof patchSchema>;
 
 const patch = defineTool({
   name: "patch",
   label: "patch",
   description: "Edit file using boundary anchors instead of reproducing old text.",
-  parameters: patchSchema,
+  parameters: Type.Object({
+    file: Type.String({ description: "Existing file, relative to cwd or absolute" }),
+    edits: Type.Array(
+      Type.Union([
+        Type.Object(
+          {
+            startText: Type.String({
+              description: "Literal start of replaced range, inclusive",
+              minLength: 1,
+            }),
+            endText: Type.String({
+              description: "Literal end of replaced range, inclusive",
+              minLength: 1,
+            }),
+            replacement: Type.String({ description: "Replacement text; empty deletes the range" }),
+          },
+          { additionalProperties: false, description: "Replace text in range" },
+        ),
+        Type.Object(
+          {
+            afterText: Type.String({ description: "Unique literal anchor", minLength: 1 }),
+            insert: Type.String({ description: "Text to insert verbatim" }),
+          },
+          {
+            additionalProperties: false,
+            description:
+              "Insert text immediately after anchor. Use for pure insertions instead of replacing range with re-emitted surrounding text",
+          },
+        ),
+      ]),
+      { minItems: 1 },
+    ),
+  }),
   async execute(_toolCallId, params, signal, _onUpdate, ctx) {
     if (!params.edits.length) throw new Error("patch requires at least one edit");
     signal?.throwIfAborted();

@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import move, { type MoveInput } from "../mover/index.js";
+import type { ToolInput } from "../../../../test/helpers/extension.js";
+import move from "../mover/index.js";
+
+type MoveInput = ToolInput<typeof move>;
 
 vi.mock("node:fs/promises", async (original) => {
   const actual = await original<typeof import("node:fs/promises")>();

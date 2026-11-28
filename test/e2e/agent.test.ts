@@ -1,12 +1,15 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { PatchInput } from "../../src/optimizer/experiment/patcher/index.js";
+import type patch from "../../src/optimizer/experiment/patcher/index.js";
 import type { ScriptStep } from "../fixtures/cli-provider.js";
 import { cliPath, packageRoot, setupCli } from "../helpers/cli.js";
+import type { ToolInput } from "../helpers/extension.js";
 
 const providerPath = join(packageRoot, "test", "fixtures", "cli-provider.ts");
 const model = { provider: "surgent-e2e", id: "scripted" };
+
+type PatchInput = ToolInput<typeof patch>;
 
 async function startAgent(
   fixture: Awaited<ReturnType<typeof setupCli>>,

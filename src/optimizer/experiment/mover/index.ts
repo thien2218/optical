@@ -1,7 +1,7 @@
 import { isUtf8 } from "node:buffer";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { defineTool, withFileMutationQueue } from "@earendil-works/pi-coding-agent";
-import { Type, type Static } from "typebox";
+import { Type } from "typebox";
 import { findAnchor, findRange } from "./match.js";
 import { normalizeToolPath } from "../../../utils.js";
 
@@ -10,33 +10,29 @@ function withLocks<Result>(paths: string[], work: () => Promise<Result>): Promis
   return head ? withFileMutationQueue(head, () => withLocks(tail, work)) : work();
 }
 
-const moveSchema = Type.Object({
-  source: Type.Object({
-    file: Type.String({ description: "Existing source file, relative to cwd or absolute" }),
-    startText: Type.String({
-      description: "Literal start of moved block, inclusive",
-      minLength: 1,
-    }),
-    endText: Type.String({ description: "Literal end of moved block, inclusive", minLength: 1 }),
-  }),
-  dest: Type.Object({
-    file: Type.String({ description: "Existing destination file; may be the source file" }),
-    afterText: Type.String({
-      description: "Unique literal anchor to insert block as-is immediately after",
-      minLength: 1,
-    }),
-  }),
-  duplicate: Type.Optional(Type.Boolean({ description: "Copy the block instead of moving it" })),
-});
-
-export type MoveInput = Static<typeof moveSchema>;
-
 const move = defineTool({
   name: "move",
   label: "move",
   description:
     "Move block of text within or across files using boundary anchors instead of reproducing it. Start or end text must be unique.",
-  parameters: moveSchema,
+  parameters: Type.Object({
+    source: Type.Object({
+      file: Type.String({ description: "Existing source file, relative to cwd or absolute" }),
+      startText: Type.String({
+        description: "Literal start of moved block, inclusive",
+        minLength: 1,
+      }),
+      endText: Type.String({ description: "Literal end of moved block, inclusive", minLength: 1 }),
+    }),
+    dest: Type.Object({
+      file: Type.String({ description: "Existing destination file; may be the source file" }),
+      afterText: Type.String({
+        description: "Unique literal anchor to insert block as-is immediately after",
+        minLength: 1,
+      }),
+    }),
+    duplicate: Type.Optional(Type.Boolean({ description: "Copy the block instead of moving it" })),
+  }),
   async execute(_toolCallId, params, signal, _onUpdate, ctx) {
     signal?.throwIfAborted();
     const source = normalizeToolPath(params.source.file, ctx.cwd);
