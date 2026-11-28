@@ -62,7 +62,7 @@ Multi-file extensions live as a directory under `src/` with an `index.ts` entry 
 - Single char variable names are strictly forbidden.
 - When fixing a tool, don't call it to validate. Tools need to be manually reloaded by user first for a fix to work.
 - Names should use as few words as possible and have no more than 4 words.
-- When asked to commit, split work by independently reviewable behavior. Every commit must leave repository valid; keep coupled contract and runtime changes together, then separate removable transport, optimizer integration, or other cleanup when each can stand alone. Use formats `<type>: <desc>` or `<type>(<scope>): <desc>` for messages.
+- When asked to commit, commit the working tree as is. Split into separate commits only along whole files that hold independent changes; changes entangled in the same files go in one commit. Never reset, stash, rewrite files, or split hunks to build intermediate states. Use formats `<type>: <desc>` or `<type>(<scope>): <desc>` for messages.
 - When tasked with researching to implement new feature or update existing one, also look into open source coding harnesses like OpenCode, Codex and Gemini CLI.
 - Avoid nested ternary operators.
 - Always use `npm version` to bump surgent version
