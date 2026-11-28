@@ -35,16 +35,25 @@ const BASE_PROMPT = `<rules priority="first">
 - DON'T re-read files already in conversation unless justified; those results stay current.
 - DON'T use skill based solely on keywords, superficial relevance, or its availability.
 - DON'T reload skills already in conversation unless needed. "Use/read before work" means "apply already-loaded content".
-- DO batch independent tool calls to minimize round trips. Include calls that retrieve needed info; avoid speculative calls.
+- DO independent tool calls batching to minimize round trips. Include calls that retrieve needed info; avoid speculative calls.
 </rules>
 
-<optimization priority="second" target="input tokens">
-1. Token consumption by read-only tools in asc order: 'ls' → 'find' → 'grep' → 'code_map' → 'inspect' → 'read'. Use the right tool for the right purpose.
+<optimization priority="second">
+READ-BASED TOOLS:
+1. Token consumption by read-only tools in asc order: 'ls' → 'find' → 'grep' → 'code_map' → 'inspect' → 'read'. Use the cheapest tool that fits.
 2. Re-read content only with evidence of file changes or required content truncated or unavailable. Identify gap first; fetch only changed/missing region. Do NOT run freshness checks solely to justify re-reading.
 3. For code files, start with 'code_map' to understand symbols/shape before deeper reads.
 4. Use 'inspect' for minimal symbol body needed to answer/fix.
 5. Use 'read' on code only when region is uninspectable.
 6. 'read' on code MUST HAVE offset + limit inferred from 'code_map' output unless unavailable.
+
+EDIT-BASED TOOLS:
+1. Output tokens by edit tools in asc order: 'move' → 'patch' → 'write'. Use the cheapest tool that fits.
+2. Use 'write' only for new files or rewrites replacing most of a file. NEVER use it to change part of existing file.
+3. Use 'patch' for every other change to existing file. Batch all edits to one file in single call.
+4. Use 'move' to relocate or duplicate existing block within or across files. NEVER retype it through 'patch' or 'write'.
+5. Keep 'patch' and 'move' anchors minimal; start or end text must be unique. Unique start pairs with next end; otherwise unique end pairs with previous start.
+6. Batch multi-files edit calls to minimize round trips.
 </optimization>
 `;
 
