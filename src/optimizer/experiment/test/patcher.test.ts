@@ -87,7 +87,7 @@ describe("experimental patch tool", () => {
     await expect(fixture.run([
       { startText: "[", endText: "]", replacement: "introduced" },
       { afterText: "introduced", insert: "!" },
-    ])).rejects.toThrow("afterText was not found");
+    ])).rejects.toThrow("No occurrence of edits[1].afterText found");
 
     expect(await fixture.contents()).toBe("before[body]after");
   });
@@ -103,7 +103,7 @@ describe("experimental patch tool", () => {
   it("does not reuse the start occurrence as the end", async () => {
     const fixture = await setup("a|z");
 
-    await expect(fixture.run([{ startText: "|", endText: "|", replacement: "new" }])).rejects.toThrow("endText was not found");
+    await expect(fixture.run([{ startText: "|", endText: "|", replacement: "new" }])).rejects.toThrow("No occurrence of edits[0].endText found after edits[0].startText");
     expect(await fixture.contents()).toBe("a|z");
 
   });
@@ -121,9 +121,9 @@ describe("experimental patch tool", () => {
     { edits: [{ startText: "", endText: "]", replacement: "new" }], error: "startText must not be empty" },
     { edits: [{ startText: "[", endText: "", replacement: "new" }], error: "endText must not be empty" },
     { edits: [{ afterText: "", insert: "new" }], error: "afterText must not be empty" },
-    { edits: [{ startText: "missing", endText: "]", replacement: "new" }], error: "startText was not found" },
-    { edits: [{ startText: "[", endText: "missing", replacement: "new" }], error: "endText was not found" },
-    { edits: [{ afterText: "missing", insert: "new" }], error: "afterText was not found" },
+    { edits: [{ startText: "missing", endText: "]", replacement: "new" }], error: "No occurrence of edits[0].startText found" },
+    { edits: [{ startText: "[", endText: "missing", replacement: "new" }], error: "No occurrence of edits[0].endText found" },
+    { edits: [{ afterText: "missing", insert: "new" }], error: "No occurrence of edits[0].afterText found" },
   ])("rejects invalid input without changing the file: $error", async ({ edits, error }) => {
     const fixture = await setup();
 
@@ -133,13 +133,13 @@ describe("experimental patch tool", () => {
   });
 
   it.each([
-    { original: "[one][two]", edits: [{ startText: "[", endText: "]", replacement: "new" }] },
-    { original: "target— target-", edits: [{ afterText: "target-", insert: "!" }] },
-    { original: "aaa", edits: [{ afterText: "aa", insert: "!" }] },
-  ])("rejects ambiguous anchors, including fuzzy and overlapping occurrences", async ({ original, edits }) => {
+    { original: "[one][two]", edits: [{ startText: "[", endText: "]", replacement: "new" }], error: "Neither edits[0].startText nor edits[0].endText is unique" },
+    { original: "target— target-", edits: [{ afterText: "target-", insert: "!" }], error: "More than one occurrence of edits[0].afterText found" },
+    { original: "aaa", edits: [{ afterText: "aa", insert: "!" }], error: "More than one occurrence of edits[0].afterText found" },
+  ])("rejects ambiguous anchors, including fuzzy and overlapping occurrences", async ({ original, edits, error }) => {
     const fixture = await setup(original);
 
-    await expect(fixture.run(edits)).rejects.toThrow("ambiguous");
+    await expect(fixture.run(edits)).rejects.toThrow(error);
 
     expect(await fixture.contents()).toBe(original);
   });

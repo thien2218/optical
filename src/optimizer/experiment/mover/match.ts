@@ -44,18 +44,12 @@ function view(content: string, fuzzy: boolean) {
   return { text, spans };
 }
 
-function findMatches(
-  content: string,
-  anchor: string,
-  label: string,
-  after = 0,
-  before = content.length,
-): Span[][] {
+function findMatches(content: string, anchor: string, label: string): Span[][] {
   if (!anchor) throw new Error(`${label} must not be empty`);
   const matches: Span[][] = [];
 
   for (const fuzzy of [false, true]) {
-    const base = view(content.slice(after, before), fuzzy);
+    const base = view(content, fuzzy);
     const needle = view(anchor, fuzzy).text;
     if (!needle) continue;
 
@@ -63,8 +57,8 @@ function findMatches(
     let index = base.text.indexOf(needle);
     while (index !== -1) {
       found.push({
-        start: after + base.spans[index]!.start,
-        end: after + base.spans[index + needle.length - 1]!.end,
+        start: base.spans[index]!.start,
+        end: base.spans[index + needle.length - 1]!.end,
       });
       index = base.text.indexOf(needle, index + 1);
     }
@@ -74,39 +68,51 @@ function findMatches(
   return matches;
 }
 
-export function findAnchor(
-  content: string,
-  anchor: string,
-  label: string,
-  after = 0,
-  first = false,
-): Span {
-  const matches = findMatches(content, anchor, label, after);
-  if (!first && matches.some((found) => found.length > 1)) {
-    throw new Error(`${label} is ambiguous; provide more context`);
+export function findAnchor(content: string, anchor: string, label: string): Span {
+  const matches = findMatches(content, anchor, label);
+  if (matches.some((found) => found.length > 1)) {
+    throw new Error(`More than one occurrence of ${label} found; extend until match is unique`);
   }
+
   const candidates = matches.flat();
   if (candidates.length) {
-    if (!first) return candidates[0]!;
-    return candidates.reduce((earliest, match) => (match.start < earliest.start ? match : earliest));
+    return candidates.reduce((earliest, match) =>
+      match.start < earliest.start ? match : earliest,
+    );
   }
 
-  throw new Error(`${label} was not found`);
+  throw new Error(`No occurrence of ${label} found`);
 }
 
-export function findRange(content: string, startAnchor: string, endAnchor: string, label: string): Span {
-  const matches = findMatches(content, startAnchor, `${label}.startText`);
-  const starts = matches.flat();
-  if (!starts.length) throw new Error(`${label}.startText was not found`);
-  if (matches.every((found) => found.length <= 1)) {
-    const start = starts[0]!;
-    const end = findAnchor(content, endAnchor, `${label}.endText`, start.end, true);
-    return { start: start.start, end: end.end };
+export function findRange(content: string, start: string, end: string, label: string): Span {
+  const slabel = `${label}.startText`;
+  const elabel = `${label}.endText`;
+  const smatches = findMatches(content, start, slabel);
+  const ematches = findMatches(content, end, elabel);
+  const starts = smatches.flat();
+  const ends = ematches.flat();
+  const order = (left: Span, right: Span) => left.start - right.start;
+
+  if (!starts.length) throw new Error(`No occurrence of ${slabel} found`);
+  if (!ends.length) throw new Error(`No occurrence of ${elabel} found`);
+  if (smatches.some((found) => found.length > 1) && ematches.some((found) => found.length > 1)) {
+    throw new Error(
+      `Neither ${slabel} nor ${elabel} is unique; extend either until match is unique`,
+    );
   }
 
-  const end = findAnchor(content, endAnchor, `${label}.endText`);
-  const preceding = findMatches(content, startAnchor, `${label}.startText`, 0, end.start).flat();
-  if (!preceding.length) throw new Error(`${label}.startText was not found before endText`);
-  const start = preceding.reduce((nearest, match) => (match.start > nearest.start ? match : nearest));
-  return { start: start.start, end: end.end };
+  if (smatches.every((found) => found.length <= 1)) {
+    const sspan = starts[0]!;
+    const espan = ends.filter((span) => span.start >= sspan.end).sort(order)[0];
+    if (!espan) throw new Error(`No occurrence of ${elabel} found after ${slabel}`);
+    return { start: sspan.start, end: espan.end };
+  }
+
+  const espan = ends[0]!;
+  const sspan = starts
+    .filter((span) => span.end <= espan.start)
+    .sort(order)
+    .at(-1);
+  if (!sspan) throw new Error(`No occurrence of ${slabel} found before ${elabel}`);
+  return { start: sspan.start, end: espan.end };
 }

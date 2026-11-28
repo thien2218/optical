@@ -51,9 +51,9 @@ describe.each(["move", "patch"] as const)("%s boundary matching", (tool) => {
   });
 
   it.each([
-    { original: "start-one-start-END— END-", start: "start-", end: "END-", error: "ambiguous" },
-    { original: "END[start[tail", start: "[", end: "END", error: "startText was not found before endText" },
-    { original: "ababc", start: "ab", end: "babc", error: "startText was not found before endText" },
+    { original: "start-one-start-END— END-", start: "start-", end: "END-", error: /Neither \S+\.startText nor \S+\.endText is unique/ },
+    { original: "END[start[tail", start: "[", end: "END", error: /No occurrence of \S+\.startText found before \S+\.endText/ },
+    { original: "ababc", start: "ab", end: "babc", error: /No occurrence of \S+\.startText found before \S+\.endText/ },
   ])("rejects unresolved boundaries in '$original' without writing", async ({ original, start, end, error }) => {
     const fixture = await setup(original);
 

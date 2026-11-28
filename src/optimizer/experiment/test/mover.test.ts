@@ -80,7 +80,7 @@ describe("move tool", () => {
   it("does not reuse the start occurrence as the end", async () => {
     const fixture = await setup("a|z");
 
-    await expect(fixture.run({ ...fixture.input, source: { file: "source", startText: "|", endText: "|" } })).rejects.toThrow("source.endText was not found");
+    await expect(fixture.run({ ...fixture.input, source: { file: "source", startText: "|", endText: "|" } })).rejects.toThrow("No occurrence of source.endText found after source.startText");
     expect(await fixture.contents("source")).toBe("a|z");
   });
 
@@ -95,9 +95,9 @@ describe("move tool", () => {
   });
 
   it.each([
-    { start: "missing", end: "]", after: "target", error: "source.startText was not found" },
-    { start: "[", end: "missing", after: "target", error: "source.endText was not found" },
-    { start: "[", end: "]", after: "missing", error: "dest.afterText was not found" },
+    { start: "missing", end: "]", after: "target", error: "No occurrence of source.startText found" },
+    { start: "[", end: "missing", after: "target", error: "No occurrence of source.endText found" },
+    { start: "[", end: "]", after: "missing", error: "No occurrence of dest.afterText found" },
     { start: "", end: "]", after: "target", error: "must not be empty" },
   ])("leaves files unchanged on invalid anchors: $error", async ({ start, end, after, error }) => {
     const fixture = await setup();
@@ -109,14 +109,14 @@ describe("move tool", () => {
   });
 
   it.each([
-    { source: "[one][two]", dest: "target!" },
-    { source: "[one]", dest: "target target" },
-    { source: "[one]", dest: "target— target-" },
-  ])("rejects ambiguous anchors, including fuzzy equivalents", async ({ source, dest }) => {
+    { source: "[one][two]", dest: "target!", error: "Neither source.startText nor source.endText is unique" },
+    { source: "[one]", dest: "target target", error: "More than one occurrence of dest.afterText found" },
+    { source: "[one]", dest: "target— target-", error: "More than one occurrence of dest.afterText found" },
+  ])("rejects ambiguous anchors, including fuzzy equivalents", async ({ source, dest, error }) => {
     const fixture = await setup(source, dest);
     const after = dest.includes("target—") ? "target-" : "target";
 
-    await expect(fixture.run({ ...fixture.input, dest: { file: "dest", afterText: after } })).rejects.toThrow("ambiguous");
+    await expect(fixture.run({ ...fixture.input, dest: { file: "dest", afterText: after } })).rejects.toThrow(error);
 
     expect(await fixture.contents("source")).toBe(source);
     expect(await fixture.contents("dest")).toBe(dest);
