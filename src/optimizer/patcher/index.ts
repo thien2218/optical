@@ -16,11 +16,13 @@ const patch = defineTool({
         Type.Object(
           {
             startText: Type.String({
-              description: "Literal start of replaced range, inclusive",
+              description:
+                "Literal start of replaced range that doesn't overlap with end, inclusive",
               minLength: 1,
             }),
             endText: Type.String({
-              description: "Literal end of replaced range, inclusive",
+              description:
+                "Literal end of replaced range that doesn't overlap with start, inclusive",
               minLength: 1,
             }),
             replacement: Type.String({ description: "Replacement text; empty deletes the range" }),
