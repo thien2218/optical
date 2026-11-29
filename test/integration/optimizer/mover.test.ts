@@ -1,13 +1,29 @@
 import { link, readFile, symlink, writeFile } from "node:fs/promises";
 import * as filesystem from "node:fs/promises";
 import { join } from "node:path";
-import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { initTheme, type ExtensionToolContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { stripTerminalSequences, type Component } from "@earendil-works/pi-tui";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import move from "../../../src/optimizer/mover/index.js";
 import type { ToolInput } from "../../helpers/extension.js";
 import { createWorkspace } from "../../helpers/workspace.js";
 
 type MoveInput = ToolInput<typeof move>;
+
+const theme = { fg: (_color: string, text: string) => text } as Theme;
+
+function renderedText(component: Component) {
+  return component.render(80).map((line) => stripTerminalSequences(line).trimEnd()).join("\n").trimEnd();
+}
+
+function renderResult(result: Awaited<ReturnType<typeof move.execute>>) {
+  const context = { isError: false } as Parameters<NonNullable<typeof move.renderResult>>[3];
+  return renderedText(move.renderResult!(result, { expanded: false, isPartial: false }, theme, context));
+}
+
+beforeAll(() => {
+  initTheme("dark", false);
+});
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
@@ -38,6 +54,39 @@ async function setup(source = "before[block]after", dest = "target!") {
 }
 
 describe("move tool", () => {
+  it("shows only source and destination paths in the call", () => {
+    const args = {
+      source: { file: "src/old.ts", startText: "start", endText: "end" },
+      dest: { file: "src/new.ts", afterText: "anchor" },
+      duplicate: true,
+    };
+    const context = { isPartial: true, expanded: true } as Parameters<NonNullable<typeof move.renderCall>>[2];
+
+    expect(renderedText(move.renderCall!(args, theme, context))).toBe("move src/old.ts → src/new.ts");
+  });
+
+  it.each([false, true])("renders only files changed by a cross-file transfer (duplicate: %s)", async (duplicate) => {
+    const fixture = await setup();
+
+    const output = renderResult(await fixture.run({ ...fixture.input, duplicate }));
+
+    expect(output).toContain("dest\n-1 target!\n+1 target[block]!");
+    if (duplicate) {
+      expect(output).not.toContain("source");
+    } else {
+      expect(output).toContain("source\n-1 before[block]after\n+1 beforeafter");
+    }
+  });
+
+  it("renders one diff for a move within the same file", async () => {
+    const fixture = await setup("before[block]target!");
+    const args = { ...fixture.input, dest: { file: "source", afterText: "target" } };
+
+    const output = renderResult(await fixture.run(args));
+
+    expect(output).toBe("source\n-1 before[block]target!\n+1 beforetarget[block]!");
+  });
+
   it.each([true, false, undefined])("duplicate=%s transfers inclusive text without adding whitespace", async (duplicate) => {
     const fixture = await setup();
 

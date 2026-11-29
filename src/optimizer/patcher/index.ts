@@ -1,9 +1,22 @@
 import { isUtf8 } from "node:buffer";
 import { readFile, writeFile } from "node:fs/promises";
-import { defineTool, withFileMutationQueue } from "@earendil-works/pi-coding-agent";
+import { stripVTControlCharacters } from "node:util";
+import {
+  defineTool,
+  generateDiffString,
+  renderDiff,
+  withFileMutationQueue,
+} from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
+import { isRecord, normalizeToolPath, renderCallText } from "../../utils.js";
 import { findAnchor, findRange } from "../mover/match.js";
-import { normalizeToolPath } from "../../utils.js";
+
+function displayText(text: string) {
+  return stripVTControlCharacters(text)
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
+}
 
 const patch = defineTool({
   name: "patch",
@@ -90,9 +103,10 @@ const patch = defineTool({
       }
       updated += original.slice(offset);
 
+      const { diff } = generateDiffString(displayText(original), displayText(updated), 3);
       signal?.throwIfAborted();
+      // Complete writing or restoration under the queue even if cancelled.
       try {
-        // Complete writing or restoration under the queue even if cancelled.
         await writeFile(file, updated, "utf8");
       } catch (error) {
         try {
@@ -108,9 +122,24 @@ const patch = defineTool({
 
       return {
         content: [{ type: "text", text: `Successfully patched ${params.file}.` }],
-        details: { files: [file] },
+        details: { diff },
       };
     });
+  },
+  renderCall(args, theme, { isPartial }) {
+    const title = theme.fg("toolTitle", "patch");
+    const file = typeof args?.file === "string" ? displayText(args.file).replace(/\n/g, "\\n") : "";
+    return renderCallText(file ? `${title} ${theme.fg("accent", file)}` : title, isPartial);
+  },
+  renderResult(result, _options, theme, { isError }) {
+    const diff = isRecord(result.details) ? result.details.diff : undefined;
+    if (!isError && typeof diff === "string" && diff) {
+      return new Text(renderDiff(diff), 0, 0);
+    }
+    const output = result.content
+      .flatMap((item) => (item.type === "text" ? [item.text] : []))
+      .join("\n");
+    return new Text(theme.fg(isError ? "error" : "toolOutput", displayText(output)), 0, 0);
   },
 });
 

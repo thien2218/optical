@@ -1,9 +1,28 @@
 import { isUtf8 } from "node:buffer";
 import { readFile, stat, writeFile } from "node:fs/promises";
-import { defineTool, withFileMutationQueue } from "@earendil-works/pi-coding-agent";
+import { stripVTControlCharacters } from "node:util";
+import {
+  defineTool,
+  generateDiffString,
+  renderDiff,
+  withFileMutationQueue,
+} from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
+import { normalizeToolPath, renderCallText } from "../../utils.js";
 import { findAnchor, findRange } from "./match.js";
-import { normalizeToolPath } from "../../utils.js";
+
+type MoveDiff = { file: string; diff: string };
+
+function displayText(text: string) {
+  return stripVTControlCharacters(text)
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
+}
+
+function displayPath(path: unknown) {
+  return typeof path === "string" ? displayText(path).replace(/\n/g, "\\n") : "";
+}
 
 function withLocks<Result>(paths: string[], work: () => Promise<Result>): Promise<Result> {
   const [head, ...tail] = paths;
@@ -38,7 +57,8 @@ const move = defineTool({
     const source = normalizeToolPath(params.source.file, ctx.cwd);
     const dest = normalizeToolPath(params.dest.file, ctx.cwd);
 
-    return withLocks([...new Set([source, dest])].sort(), async () => {
+    const files = new Set([source, dest]);
+    return withLocks([...files].sort(), async () => {
       signal?.throwIfAborted();
       if (source !== dest) {
         const [sourceStat, destStat] = await Promise.all([stat(source), stat(dest)]);
@@ -89,6 +109,14 @@ const move = defineTool({
         }
       }
 
+      const diffs: MoveDiff[] = [];
+      for (const file of files) {
+        const change = changes.get(file);
+        if (!change) continue;
+        const { diff } = generateDiffString(displayText(change.before), displayText(change.after), 3);
+        if (diff) diffs.push({ file: file === source ? params.source.file : params.dest.file, diff });
+      }
+
       signal?.throwIfAborted();
       const attempted: string[] = [];
       try {
@@ -118,9 +146,30 @@ const move = defineTool({
             text: `Successfully ${params.duplicate ? "duplicated" : "moved"} block.`,
           },
         ],
-        details: { files: [...changes.keys()] },
+        details: { diffs },
       };
     });
+  },
+  renderCall(args, theme, { isPartial }) {
+    const source = displayPath(args?.source?.file);
+    const dest = displayPath(args?.dest?.file);
+    let header = theme.fg("toolTitle", "move");
+    if (source) header += ` ${theme.fg("accent", source)}`;
+    if (dest) header += ` → ${theme.fg("accent", dest)}`;
+    return renderCallText(header, isPartial);
+  },
+  renderResult(result, _options, theme, { isError }) {
+    const { diffs = [] } = (result.details ?? {}) as { diffs?: MoveDiff[] };
+    if (!isError && diffs.length) {
+      const hunks = diffs.map(
+        ({ file, diff }) => `${theme.fg("toolTitle", displayPath(file))}\n${renderDiff(diff)}`,
+      );
+      return new Text(hunks.join("\n\n"), 0, 0);
+    }
+    const output = result.content
+      .flatMap((item) => (item.type === "text" ? [item.text] : []))
+      .join("\n");
+    return new Text(theme.fg(isError ? "error" : "toolOutput", displayText(output)), 0, 0);
   },
 });
 

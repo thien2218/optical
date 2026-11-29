@@ -15,7 +15,7 @@ opencode = ".auth/opencode/opencode.db"
 [run]
 agent_timeout_multiplier = 1.0
 stall_minutes = 20
-n_concurrent = 4
+n_concurrent = 3
 agent_hosts = ["api.openai.com", "chatgpt.com", "auth.openai.com", "models.dev"]
 seed = 7
 max_retries = 2

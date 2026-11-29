@@ -1,13 +1,24 @@
 import { readFile, symlink, writeFile } from "node:fs/promises";
 import * as filesystem from "node:fs/promises";
 import { join } from "node:path";
-import { withFileMutationQueue, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { initTheme, withFileMutationQueue, type ExtensionToolContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { stripTerminalSequences, type Component } from "@earendil-works/pi-tui";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import patch from "../../../src/optimizer/patcher/index.js";
 import type { ToolInput } from "../../helpers/extension.js";
 import { createWorkspace } from "../../helpers/workspace.js";
 
 type PatchInput = ToolInput<typeof patch>;
+
+const theme = { fg: (_color: string, text: string) => text } as Theme;
+
+function renderedText(component: Component) {
+  return component.render(80).map((line) => stripTerminalSequences(line).trimEnd()).join("\n").trimEnd();
+}
+
+beforeAll(() => {
+  initTheme("dark", false);
+});
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
@@ -33,6 +44,39 @@ async function setup(original = "before[body]after") {
 }
 
 describe("patch tool", () => {
+  it.each([false, true])("shows only the target file in the call (partial: %s)", (isPartial) => {
+    const args = { file: "src/file.txt", edits: [{ afterText: "anchor", insert: "inserted text" }] };
+    const context = { isPartial, expanded: true } as Parameters<NonNullable<typeof patch.renderCall>>[2];
+
+    expect(renderedText(patch.renderCall!(args, theme, context))).toBe("patch src/file.txt");
+  });
+
+  it("renders the applied hunks without unrelated file contents", async () => {
+    const middle = Array.from({ length: 12 }, (_, index) => `context ${index}`);
+    const fixture = await setup(["[first]", ...middle, "[last]"].join("\r\n"));
+    const result = await fixture.run([
+      { startText: "[fir", endText: "st]", replacement: "first change" },
+      { startText: "[la", endText: "st]", replacement: "last change" },
+    ]);
+
+    const context = { isError: false } as Parameters<NonNullable<typeof patch.renderResult>>[3];
+    const output = renderedText(patch.renderResult!(result, { expanded: false, isPartial: false }, theme, context));
+
+    expect(output).toMatch(/^-\s*1 \[first\]$/m);
+    expect(output).toMatch(/^\+\s*1 first change$/m);
+    expect(output).toMatch(/^-14 \[last\]$/m);
+    expect(output).toMatch(/^\+14 last change$/m);
+    expect(output).not.toContain("context 6");
+  });
+
+  it("keeps patch errors visible when there is no diff", () => {
+    const result = { content: [{ type: "text" as const, text: "Edits overlap" }], details: undefined };
+    const context = { isError: true } as Parameters<NonNullable<typeof patch.renderResult>>[3];
+
+    expect(renderedText(patch.renderResult!(result, { expanded: false, isPartial: false }, theme, context)))
+      .toBe("Edits overlap");
+  });
+
   it.each([
     { text: "new", expected: "beforenewafter" },
     { text: "", expected: "beforeafter" },
