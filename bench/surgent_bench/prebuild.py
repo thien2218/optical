@@ -44,8 +44,10 @@ def prebuild_checkout() -> str:
         tarball = next(Path(pack_dir).glob("*.tgz"))
         version = json.loads((REPO_DIR / "package.json").read_text())["version"]
         # npm pack is reproducible, so an unchanged checkout keeps its build.
-        digest = hashlib.sha256(tarball.read_bytes()).hexdigest()[:16]
-        build = f"v{version}-{digest}"
+        digest = hashlib.sha256(tarball.read_bytes()).hexdigest()
+        # Reuse existing builds so their recorded trials still count.
+        legacy_build = f"v{version}-{digest[:16]}"
+        build = legacy_build if prebuilt_archive(legacy_build).is_file() else f"v{version}-{digest[:8]}"
         archive = prebuilt_archive(build)
         if not archive.is_file():
             install_tree(tarball, archive)

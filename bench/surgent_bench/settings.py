@@ -14,7 +14,7 @@ DEFAULT_CONFIG = BENCH_DIR / "config.toml"
 JOBS_DIR = BENCH_DIR / "jobs"
 HARNESSES = ("surgent", "codex", "opencode")
 SURGENT_PREFIX = "surgent-"
-BUILD_PATTERN = r"(?P<version>v.+)-(?P<digest>[0-9a-f]{16})"
+BUILD_PATTERN = r"(?P<version>v.+)-(?P<digest>[0-9a-f]{8}(?:[0-9a-f]{8})?)"
 SURGENT_PROVIDER = "openai"
 
 
