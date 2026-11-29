@@ -83,7 +83,7 @@ To combine results, copy every machine's `jobs/<suite>/<task>/` folders into one
 | `results/summary.csv`   | Per agent: score, cache hit rate, and cost and tokens as totals, as averages per task, and as the 90th percentile cost per task. |
 | `results/trials.csv`    | One row per trial.                                                                                                               |
 | `results/calls.csv`     | One row per model call.                                                                                                          |
-| `results/session-*.svg` | Per agent: peak context length and turns per task, one chart each for average, median, and 90th percentile.                      |
+| `results/session-*.svg` | Per agent: context size at each turn, one chart each for the 50th, 75th, and 90th percentile of trials.                          |
 
 | Metric         | Meaning                                                                                                                                                          |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
