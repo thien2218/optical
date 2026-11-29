@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { defineTool, withFileMutationQueue } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { findAnchor, findRange } from "../mover/match.js";
-import { normalizeToolPath } from "../../../utils.js";
+import { normalizeToolPath } from "../../utils.js";
 
 const patch = defineTool({
   name: "patch",

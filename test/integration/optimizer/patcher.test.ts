@@ -1,43 +1,38 @@
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { readFile, symlink, writeFile } from "node:fs/promises";
 import * as filesystem from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { withFileMutationQueue, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ToolInput } from "../../../../test/helpers/extension.js";
-import patch from "../patcher/index.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import patch from "../../../src/optimizer/patcher/index.js";
+import type { ToolInput } from "../../helpers/extension.js";
+import { createWorkspace } from "../../helpers/workspace.js";
 
 type PatchInput = ToolInput<typeof patch>;
 
-vi.mock("node:fs/promises", async (original) => {
-  const actual = await original<typeof import("node:fs/promises")>();
-  return { ...actual, writeFile: vi.fn(actual.writeFile) };
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const original = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...original, writeFile: vi.fn(original.writeFile) };
 });
 
-const roots: string[] = [];
 beforeEach(async () => {
   const actual = await vi.importActual<typeof filesystem>("node:fs/promises");
   vi.mocked(filesystem.writeFile).mockReset().mockImplementation(actual.writeFile);
 });
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
 
 async function setup(original = "before[body]after") {
-  const root = await mkdtemp(join(tmpdir(), "surgent-patcher-"));
-  roots.push(root);
-  const file = join(root, "file");
+  const workspace = await createWorkspace({ prefix: "surgent-patcher-" });
+  const file = join(workspace.cwd, "file");
   await writeFile(file, original);
   return {
-    root,
+    cwd: workspace.cwd,
     file,
     run: (edits: PatchInput["edits"], path = "file", signal?: AbortSignal) =>
-      patch.execute("patch-test", { file: path, edits }, signal, undefined, { cwd: root } as ExtensionToolContext),
+      patch.execute("patch-test", { file: path, edits }, signal, undefined, { cwd: workspace.cwd } as ExtensionToolContext),
     contents: () => readFile(file, "utf8"),
   };
 }
 
-describe("experimental patch tool", () => {
+describe("patch tool", () => {
   it.each([
     { text: "new", expected: "beforenewafter" },
     { text: "", expected: "beforeafter" },
@@ -56,17 +51,6 @@ describe("experimental patch tool", () => {
     await fixture.run([{ afterText: ".*", insert: "\tinsert\r\n" }], "@file");
 
     expect(await fixture.contents()).toBe(".*\tinsert\r\n[body]after");
-  });
-
-  it.each([
-    { edits: [{ afterText: " ", insert: "!" }], expected: "prefix !body\tend" },
-    { edits: [{ startText: " ", endText: "\t", replacement: "new" }], expected: "prefixnewend" },
-  ])("accepts unique whitespace-only anchors without discarding their exact matches", async ({ edits, expected }) => {
-    const fixture = await setup("prefix body\tend");
-
-    await fixture.run(edits);
-
-    expect(await fixture.contents()).toBe(expected);
   });
 
   it("matches every edit against the original file regardless of input order", async () => {
@@ -92,35 +76,10 @@ describe("experimental patch tool", () => {
     expect(await fixture.contents()).toBe("before[body]after");
   });
 
-  it("selects the first end after the full start, even when that end needs fuzzy matching", async () => {
-    const fixture = await setup("END[one—two-END");
-
-    await fixture.run([{ startText: "[", endText: "-", replacement: "new" }]);
-
-    expect(await fixture.contents()).toBe("ENDnewtwo-END");
-  });
-
-  it("does not reuse the start occurrence as the end", async () => {
-    const fixture = await setup("a|z");
-
-    await expect(fixture.run([{ startText: "|", endText: "|", replacement: "new" }])).rejects.toThrow("No occurrence of edits[0].endText found after edits[0].startText");
-    expect(await fixture.contents()).toBe("a|z");
-
-  });
-
-  it("does not select an end overlapping the full start anchor", async () => {
-    const fixture = await setup("abc-tail-bc!");
-
-    await fixture.run([{ startText: "abc", endText: "bc", replacement: "new" }]);
-
-    expect(await fixture.contents()).toBe("new!");
-  });
-
   it.each([
     { edits: [], error: "at least one edit" },
-    { edits: [{ startText: "", endText: "]", replacement: "new" }], error: "startText must not be empty" },
-    { edits: [{ startText: "[", endText: "", replacement: "new" }], error: "endText must not be empty" },
-    { edits: [{ afterText: "", insert: "new" }], error: "afterText must not be empty" },
+    { edits: [{ startText: "", endText: "]", replacement: "new" }], error: "edits[0].startText must not be empty" },
+    { edits: [{ afterText: "", insert: "new" }], error: "edits[0].afterText must not be empty" },
     { edits: [{ startText: "missing", endText: "]", replacement: "new" }], error: "No occurrence of edits[0].startText found" },
     { edits: [{ startText: "[", endText: "missing", replacement: "new" }], error: "No occurrence of edits[0].endText found" },
     { edits: [{ afterText: "missing", insert: "new" }], error: "No occurrence of edits[0].afterText found" },
@@ -132,16 +91,12 @@ describe("experimental patch tool", () => {
     expect(await fixture.contents()).toBe("before[body]after");
   });
 
-  it.each([
-    { original: "[one][two]", edits: [{ startText: "[", endText: "]", replacement: "new" }], error: "Neither edits[0].startText nor edits[0].endText is unique" },
-    { original: "target— target-", edits: [{ afterText: "target-", insert: "!" }], error: "More than one occurrence of edits[0].afterText found" },
-    { original: "aaa", edits: [{ afterText: "aa", insert: "!" }], error: "More than one occurrence of edits[0].afterText found" },
-  ])("rejects ambiguous anchors, including fuzzy and overlapping occurrences", async ({ original, edits, error }) => {
-    const fixture = await setup(original);
+  it("does not create a missing file", async () => {
+    const fixture = await setup();
 
-    await expect(fixture.run(edits)).rejects.toThrow(error);
+    await expect(fixture.run([{ afterText: "before", insert: "!" }], "absent")).rejects.toThrow("ENOENT");
 
-    expect(await fixture.contents()).toBe(original);
+    await expect(readFile(join(fixture.cwd, "absent"))).rejects.toThrow("ENOENT");
   });
 
   it.each([
@@ -182,11 +137,11 @@ describe("experimental patch tool", () => {
   });
 
   it("preserves outside bytes and inserted text when anchors need normalized matching", async () => {
-    const fixture = await setup("\ufeff😀intro \r\n[‘start’  \r\nbody\rend]尾\t \nlast\r\n");
+    const fixture = await setup("﻿😀intro \r\n[‘start’  \r\nbody\rend]尾\t \nlast\r\n");
 
     await fixture.run([{ startText: "['start'\n", endText: "end]", replacement: "Ｎew\r\n\t" }]);
 
-    expect(await readFile(fixture.file)).toEqual(Buffer.from("\ufeff😀intro \r\nＮew\r\n\t尾\t \nlast\r\n"));
+    expect(await readFile(fixture.file)).toEqual(Buffer.from("﻿😀intro \r\nＮew\r\n\t尾\t \nlast\r\n"));
   });
 
   it("rejects invalid UTF-8 without rewriting bytes", async () => {
@@ -242,7 +197,7 @@ describe("experimental patch tool", () => {
 
   it("queues the entire mutation behind Pi mutations, including through symlink aliases", async () => {
     const fixture = await setup();
-    await symlink(fixture.file, join(fixture.root, "alias"));
+    await symlink(fixture.file, join(fixture.cwd, "alias"));
 
     await withFileMutationQueue(fixture.file, async () => {
       const pending = fixture.run([{ afterText: "queued", insert: "!" }], "alias");

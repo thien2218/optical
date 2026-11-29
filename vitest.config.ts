@@ -1,11 +1,3 @@
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({
-  test: {
-    dir: ".",
-    include: [
-      "test/**/*.{test,spec}.?(c|m)[jt]s?(x)",
-      "src/optimizer/experiment/test/**/*.test.ts",
-    ],
-  },
-});
+export default defineConfig({ test: { dir: "test" } });

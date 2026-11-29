@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type patch from "../../src/optimizer/experiment/patcher/index.js";
+import type patch from "../../src/optimizer/patcher/index.js";
 import type { ScriptStep } from "../fixtures/cli-provider.js";
 import { cliPath, packageRoot, setupCli } from "../helpers/cli.js";
 import type { ToolInput } from "../helpers/extension.js";

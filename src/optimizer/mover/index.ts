@@ -3,7 +3,7 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { defineTool, withFileMutationQueue } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { findAnchor, findRange } from "./match.js";
-import { normalizeToolPath } from "../../../utils.js";
+import { normalizeToolPath } from "../../utils.js";
 
 function withLocks<Result>(paths: string[], work: () => Promise<Result>): Promise<Result> {
   const [head, ...tail] = paths;
