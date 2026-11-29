@@ -5,7 +5,6 @@ export const PERMISSIVE_TOOLS = {
   read: "file",
   inspect: "file",
   write: "file",
-  edit: "file",
   patch: "file",
   bash: "bash",
   web_fetch: "web",

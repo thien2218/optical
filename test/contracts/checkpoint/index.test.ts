@@ -86,7 +86,7 @@ describe("checkpoint session lifecycle", () => {
     const fixture = await history();
     const old = await fixture.saved();
     const oldId = fixture.session.getSessionId();
-    await fixture.emit("tool_result", { toolName: "edit", isError: false });
+    await fixture.emit("tool_result", { toolName: "patch", isError: false });
     const next = SessionManager.inMemory(fixture.cwd);
     const leaf = next.appendMessage(assistantMessage("next session"));
     await fixture.emit("session_shutdown", { reason: "resume" });
@@ -118,7 +118,7 @@ describe("checkpoint session lifecycle", () => {
       : fixture.api.exec(command, args, options));
     await writeFile(join(fixture.cwd, "file"), "not retained");
     await fixture.emit("before_agent_start");
-    await fixture.emit("tool_result", { toolName: "edit", isError: false });
+    await fixture.emit("tool_result", { toolName: "patch", isError: false });
     await fixture.emit("turn_end");
     expect((await fixture.saved())[leaf]).toBeUndefined();
     expect(await fixture.saved()).toEqual(before);
@@ -150,7 +150,7 @@ describe("checkpoint session lifecycle", () => {
     await expect(fixture.emit("session_start", { reason: "resume" })).rejects.toMatchObject({ code: "EIO" });
     fixture.exec.mockClear();
     await fixture.emit("before_agent_start");
-    await fixture.emit("tool_result", { toolName: "edit", isError: false });
+    await fixture.emit("tool_result", { toolName: "patch", isError: false });
     await fixture.emit("turn_end");
     await fixture.emit("agent_end");
     await fixture.emit("session_shutdown");
@@ -339,9 +339,9 @@ describe("checkpoint fork inheritance", () => {
 
 describe("checkpoint turn tracking", () => {
   it.each([
-    { toolName: "write" }, { toolName: "edit" }, { toolName: "patch" }, { toolName: "subagent" },
-    { toolName: "write", parentToolCallId: "parent" }, { toolName: "edit", parentToolCallId: "parent" },
-    { toolName: "patch", parentToolCallId: "parent" },
+    { toolName: "write" }, { toolName: "patch" }, { toolName: "move" }, { toolName: "subagent" },
+    { toolName: "write", parentToolCallId: "parent" }, { toolName: "patch", parentToolCallId: "parent" },
+    { toolName: "move", parentToolCallId: "parent" },
   ])("captures successful $toolName results with ancestry $parentToolCallId once at the turn leaf", async ({ toolName, parentToolCallId }) => {
     const fixture = await setup();
     await fixture.emit("session_start", { reason: "startup" });
@@ -362,12 +362,12 @@ describe("checkpoint turn tracking", () => {
   });
 
   it.each([
-    { toolName: "write", isError: true }, { toolName: "edit", isError: true },
-    { toolName: "patch", isError: true },
+    { toolName: "write", isError: true }, { toolName: "patch", isError: true },
+    { toolName: "move", isError: true }, { toolName: "edit", isError: false },
     { toolName: "subagent", isError: true }, { toolName: "read", isError: false },
     { toolName: "bash", isError: false },
     { toolName: "write", isError: true, parentToolCallId: "parent" },
-    { toolName: "edit", isError: true, parentToolCallId: "parent" },
+    { toolName: "move", isError: true, parentToolCallId: "parent" },
     { toolName: "mcp__fixture__mutate", isError: false, parentToolCallId: "parent" },
   ])("ignores $toolName with isError=$isError and ancestry $parentToolCallId", async ({ toolName, isError, parentToolCallId }) => {
     const fixture = await setup();

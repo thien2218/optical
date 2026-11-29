@@ -8,6 +8,18 @@ import PermissionPrompt from "./components/prompt.js";
 import { getPermissionCheck } from "./helpers.js";
 import { isDeny } from "./precedence.js";
 
+function permissionCalls(toolName: string, input: Record<string, unknown>) {
+  if (toolName !== "move") return [{ toolName, input }];
+
+  const source = (input.source as { file?: unknown } | undefined)?.file;
+  const dest = (input.dest as { file?: unknown } | undefined)?.file;
+  const calls = [{ toolName: "write", input: { path: dest } }];
+  if (source !== dest) {
+    calls.unshift({ toolName: input.duplicate ? "read" : "write", input: { path: source } });
+  }
+  return calls;
+}
+
 export async function askForPermission(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
@@ -59,30 +71,33 @@ export default function (pi: ExtensionAPI) {
     const sessionId = state.pid ?? ctx.sessionManager.getSessionId();
 
     try {
-      const check = await getPermissionCheck(ctx.cwd, sessionId, event.toolName, event.input);
-      if (!check) return;
+      for (const call of permissionCalls(event.toolName, event.input)) {
+        const check = await getPermissionCheck(ctx.cwd, sessionId, call.toolName, call.input);
+        if (!check) continue;
 
-      if (check.category === "file") {
-        const piIgnoreBlock = await resolvePiIgnorePathBlock(ctx.cwd, check.raw);
-        if (piIgnoreBlock) {
-          return { block: true, reason: piIgnoreBlock };
+        if (check.category === "file") {
+          const piIgnoreBlock = await resolvePiIgnorePathBlock(ctx.cwd, check.raw);
+          if (piIgnoreBlock) {
+            return { block: true, reason: piIgnoreBlock };
+          }
         }
-      }
-      if (!checkAgentRules(meta, check)) {
-        return { block: true, reason: "Access to this resource is beyond allowed scope" };
-      }
+        if (!checkAgentRules(meta, check)) {
+          return { block: true, reason: "Access to this resource is beyond allowed scope" };
+        }
 
-      const permission = await resolvePermission(ctx.cwd, check, mode);
-      if (isDeny(permission)) {
-        return {
-          block: true,
-          reason: `Access to this resource is denied by policy rule: ${permission}`,
-        };
-      }
-      if (mode === "yolo") return;
-      if (permission === "allowed" && !check.uncertainty) return;
+        const permission = await resolvePermission(ctx.cwd, check, mode);
+        if (isDeny(permission)) {
+          return {
+            block: true,
+            reason: `Access to this resource is denied by policy rule: ${permission}`,
+          };
+        }
+        if (mode === "yolo") continue;
+        if (permission === "allowed" && !check.uncertainty) continue;
 
-      return await askForPermission(pi, ctx, check);
+        const decision = await askForPermission(pi, ctx, check);
+        if (decision) return decision;
+      }
     } catch (error) {
       return {
         block: true,

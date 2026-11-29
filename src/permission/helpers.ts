@@ -91,7 +91,6 @@ export async function getPermissionCheck(
       check.purpose = `Read content from file ${check.raw}`;
       break;
     case "write":
-    case "edit":
       check.raw = input.path as string;
       check.purpose = `Write content to file ${check.raw}`;
       fileOp = "write";

@@ -132,8 +132,8 @@ export default function (pi: ExtensionAPI) {
   pi.on("tool_result", (event) => {
     if (
       (event.toolName === "write" ||
-        event.toolName === "edit" ||
         event.toolName === "patch" ||
+        event.toolName === "move" ||
         event.toolName === "subagent") &&
       !event.isError
     ) {

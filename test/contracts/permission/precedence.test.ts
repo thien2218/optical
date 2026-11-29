@@ -174,7 +174,7 @@ describe("permission precedence contract", () => {
 
   it.each([
     { toolName: "write", input: { path: "private/file.ts", content: "test" } },
-    { toolName: "edit", input: { path: "private/file.ts", edits: [] } },
+    { toolName: "patch", input: { file: "private/file.ts", edits: [] } },
   ])("guards .piignore inputs for $toolName: $input", async (event) => {
     await writeFile(join(workspace.cwd, ".piignore"), "private/\n");
     await writeRules({ project: { file: { "*": "write" } } }, workspace.cwd);
