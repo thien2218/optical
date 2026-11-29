@@ -201,6 +201,22 @@ describe("delegation prompt", () => {
     expect(sections).not.toHaveProperty("subagent");
     expect(context.shutdown).not.toHaveBeenCalled();
   });
+
+  it("omits hidden profiles from the subagent list", async () => {
+    const context = await setup();
+    await writeFile(join(context.local, "worker.md"), "---\ndescription: Test worker\n---\nWorker instructions");
+    await writeFile(join(context.local, "secret.md"), "---\ndescription: Secret worker\nhidden: true\n---\nSecret instructions");
+    await context.start();
+    const sections: Record<string, string> = {};
+
+    await context.extension.event("before_agent_start")({
+      type: "before_agent_start", messageType: "user", prompt: "Task", systemPrompt: "",
+      systemPromptOptions: { cwd: context.cwd, sections },
+    } as unknown as BeforeAgentStartEvent, context.ctx);
+
+    expect(sections.subagent).toContain("- worker: Test worker");
+    expect(sections.subagent).not.toContain("secret");
+  });
 });
 
 describe("cwd prompt", () => {

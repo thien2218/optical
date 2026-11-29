@@ -33,6 +33,10 @@ function parseConfigValues(values: Record<string, string>) {
       }
       continue;
     }
+    if (field === "hidden") {
+      if (rawValue.trim() === "true") updated.hidden = true;
+      continue;
+    }
 
     const normalizedValue = rawValue.trim();
     if (!normalizedValue) continue;
@@ -64,6 +68,15 @@ export function getAgentConfigForm(
     fields: [...META_KEYS]
       .filter((field) => !builtIn || field !== "description")
       .map((field) => {
+        if (field === "hidden") {
+          return {
+            key: field,
+            label: field,
+            labelWidth: 32,
+            mode: { type: "toggle", values: [false, true], initialIndex: meta.hidden ? 1 : 0 },
+          };
+        }
+
         const value = meta[field];
         let placeholder: string;
         if (field === "description") {
