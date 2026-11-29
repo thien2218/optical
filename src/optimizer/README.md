@@ -52,22 +52,67 @@ The agent uses this through the `code_map` and `inspect` tools. They support the
 
 C headers (`.h`) are read with the C++ parser, which also understands C.
 
-### Experimental anchor patches
+### Edit by anchors, not by repeating text
 
-Editing a file normally means the model repeats the text it wants to replace. The experimental `patch` tool lets it name only where that text starts and ends, so replacing a long block costs a few words instead of the whole block:
+Editing a file normally means the model repeats the text it wants to replace. The `patch` tool lets it name only where that text starts and ends, so replacing a long block costs a few words instead of the whole block.
 
-```text
-{ file: string, edits: Array<{ startText: string, endText: string, replacement: string } | { afterText: string, insert: string }> }
+The model points at text with anchors: short pieces of literal text copied from the file.
+
+- An anchor that marks one position must match exactly one place in the file.
+- A block is marked by a start anchor and an end anchor, and the block includes both. Only one of the two has to be unique: a unique start is paired with the first end after it; otherwise a unique end is paired with the nearest start before it.
+- Matching tolerates differences in trailing whitespace, line endings, and typographic quotes, dashes, and spaces. The text in the file is never altered to fit the anchor.
+
+A `patch` call names one file and a list of edits. Each edit either replaces a block or inserts text after an anchor:
+
+```json
+{
+  "file": "src/server.ts",
+  "edits": [
+    {
+      "startText": "function start(",
+      "endText": "\n}\n",
+      "replacement": "function start() {\n  listen(readPort());\n}\n"
+    },
+    {
+      "afterText": "import { readPort } from \"./config.js\";\n",
+      "insert": "import { listen } from \"./net.js\";\n"
+    }
+  ]
+}
 ```
 
-- A `startText`/`endText` edit replaces everything from `startText` through `endText`, both included, with `replacement`. Empty `replacement` deletes the range.
-- An `afterText` edit inserts `insert` immediately after its anchor, with no added formatting.
-- Anchors are literal text. `afterText` must match exactly one place. In a range, `startText` or `endText` must be unique: a unique `startText` selects the first `endText` after it; otherwise a unique `endText` selects the nearest `startText` before it.
-- Matching tolerates trailing whitespace and typographic quote, dash, and space differences.
+- A `startText`/`endText` edit replaces the block, anchors included, with `replacement`. An empty `replacement` deletes the block.
+- An `afterText` edit inserts `insert` immediately after its anchor, exactly as given.
+- Every edit is matched against the file as it was before the call, so edits can be listed in any order and cannot build on each other.
 
-Every edit in a call is resolved against the file as it was before the call. If an anchor is missing or ambiguous, or two edits overlap or insert at the same position, nothing is written. The file must already exist and be UTF-8 text; `patch` does not create files.
+Nothing is written if an anchor is missing or ambiguous, or if two edits overlap or insert at the same position. If the write itself fails, the original contents are restored. The file must already exist and be UTF-8 text: `patch` does not create files.
 
-In surgent, `patch` replaces `edit` for every model. In Pi, `patch` is available alongside `edit` and `write`.
+### Move code without retyping it
+
+Relocating a function normally means the model writes it out again in the new place and deletes the old copy. The `move` tool takes a block marked by two anchors and inserts it after a third, in the same file or in another one:
+
+```json
+{
+  "source": {
+    "file": "src/server.ts",
+    "startText": "export function readPort(",
+    "endText": "\n}\n"
+  },
+  "dest": {
+    "file": "src/config.ts",
+    "afterText": "// Settings\n"
+  }
+}
+```
+
+- Anchors follow the same rules as in `patch`: `startText` or `endText` must be unique, and `afterText` must match exactly one place.
+- The block is inserted exactly as it appears in the source, immediately after `afterText`, with nothing added around it.
+- `duplicate: true` copies the block and leaves the source unchanged.
+- A block cannot be moved to a position inside itself.
+
+Nothing is written if an anchor is missing or ambiguous. When the move changes two files and a write fails, the file already written is restored. Both files must already exist and be UTF-8 text.
+
+In surgent, `patch` replaces `edit` for every model, and both tools go through the same permission rules and checkpoints as other file writes. In Pi, `patch` and `move` are available alongside `edit` and `write`.
 
 ### Compact command output
 
