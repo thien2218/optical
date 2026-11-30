@@ -12,6 +12,28 @@ import { Type } from "typebox";
 import { normalizeToolPath, renderCallText } from "../../utils.js";
 import { findAnchor, findRange } from "./match.js";
 
+const DESCRIPTION = [
+  "Paste cut or copied text within or across existing files without reproducing it.",
+  "Use source to select block; dest to insert block immediately after anchor.",
+  "Default: remove source block after move (cut). Set `duplicate: true` to copy instead.",
+  "",
+  "Anchors:",
+  "- Literal file text. Keep minimal; extend only to disambiguate",
+  "- Without endText: startText must be unique; source range is startText only",
+  "- With endText: non-overlapping anchors; at least one unique. Unique start pairs with next end; otherwise unique end pairs with previous start",
+  "- Destination: afterText must be unique",
+  "- All anchors match original files. Same-file moves allowed; can't insert inside source range",
+  "- Block preserved verbatim. No added separators or indentation; include needed newlines in source range and destination anchor",
+  "",
+  "Example:",
+  "```json",
+  "{",
+  '  "source": { "file": "src/app.ts", "startText": "function greet() {", "endText": "\\n}\\n" },',
+  '  "dest": { "file": "src/helpers.ts", "afterText": "// Helpers\\n" }',
+  "}",
+  "```",
+].join("\n");
+
 type MoveDiff = { file: string; diff: string };
 
 function displayText(text: string) {
@@ -32,21 +54,25 @@ function withLocks<Result>(paths: string[], work: () => Promise<Result>): Promis
 const move = defineTool({
   name: "move",
   label: "move",
-  description:
-    "Move block of text within or across files using boundary anchors instead of reproducing it. Start or end text must be unique.",
+  description: DESCRIPTION,
   parameters: Type.Object({
     source: Type.Object({
       file: Type.String({ description: "Existing source file, relative to cwd or absolute" }),
       startText: Type.String({
-        description: "Literal start of moved block, inclusive",
+        description: "Literal start anchor of moved block, inclusive",
         minLength: 1,
       }),
-      endText: Type.String({ description: "Literal end of moved block, inclusive", minLength: 1 }),
+      endText: Type.Optional(
+        Type.String({
+          description: "Literal end anchor of moved block, inclusive",
+          minLength: 1,
+        }),
+      ),
     }),
     dest: Type.Object({
       file: Type.String({ description: "Existing destination file; may be the source file" }),
       afterText: Type.String({
-        description: "Unique literal anchor to insert block as-is immediately after",
+        description: "Unique literal anchor to append block",
         minLength: 1,
       }),
     }),
@@ -113,8 +139,14 @@ const move = defineTool({
       for (const file of files) {
         const change = changes.get(file);
         if (!change) continue;
-        const { diff } = generateDiffString(displayText(change.before), displayText(change.after), 3);
-        if (diff) diffs.push({ file: file === source ? params.source.file : params.dest.file, diff });
+        const { diff } = generateDiffString(
+          displayText(change.before),
+          displayText(change.after),
+          3,
+        );
+        if (diff) {
+          diffs.push({ file: file === source ? params.source.file : params.dest.file, diff });
+        }
       }
 
       signal?.throwIfAborted();

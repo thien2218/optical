@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findAnchor, findRange } from "../../../src/optimizer/mover/match.js";
 
-function rangeText(content: string, start: string, end: string) {
+function rangeText(content: string, start: string, end?: string) {
   const span = findRange(content, start, end, "edit");
   return content.slice(span.start, span.end);
 }
@@ -12,6 +12,10 @@ function anchorText(content: string, anchor: string) {
 }
 
 describe("range matching", () => {
+  it("selects only startText when endText is omitted", () => {
+    expect(rangeText("before[body]after", "[body]")).toBe("[body]");
+  });
+
   it.each([
     { content: "before[body]after", start: "[", end: "]", selected: "[body]" },
     { content: "ab", start: "a", end: "b", selected: "ab" },
@@ -51,6 +55,9 @@ describe("range matching", () => {
     { content: "before[body]after", start: "[", end: "missing", error: "No occurrence of edit.endText found" },
     { content: "before[body]after", start: "", end: "]", error: "edit.startText must not be empty" },
     { content: "before[body]after", start: "[", end: "", error: "edit.endText must not be empty" },
+    { content: "[body][body]", start: "[body]", end: undefined, error: "More than one occurrence of edit.startText found" },
+    { content: "before[body]after", start: "missing", end: undefined, error: "No occurrence of edit.startText found" },
+    { content: "before[body]after", start: "", end: undefined, error: "edit.startText must not be empty" },
   ])("rejects '$start'…'$end' in '$content'", ({ content, start, end, error }) => {
     expect(() => findRange(content, start, end, "edit")).toThrow(error);
   });

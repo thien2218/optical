@@ -84,8 +84,14 @@ export function findAnchor(content: string, anchor: string, label: string): Span
   throw new Error(`No occurrence of ${label} found`);
 }
 
-export function findRange(content: string, start: string, end: string, label: string): Span {
+export function findRange(
+  content: string,
+  start: string,
+  end: string | undefined,
+  label: string,
+): Span {
   const slabel = `${label}.startText`;
+  if (end === undefined) return findAnchor(content, start, slabel);
   const elabel = `${label}.endText`;
   const smatches = findMatches(content, start, slabel);
   const ematches = findMatches(content, end, elabel);

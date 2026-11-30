@@ -44,6 +44,17 @@ async function setup(original = "before[body]after") {
 }
 
 describe("patch tool", () => {
+  it.each([
+    { replacement: "new", expected: "beforenewafter" },
+    { replacement: "", expected: "beforeafter" },
+  ])("replaces only startText without endText: '$replacement'", async ({ replacement, expected }) => {
+    const fixture = await setup();
+
+    await fixture.run([{ startText: "[body]", replacement }]);
+
+    expect(await fixture.contents()).toBe(expected);
+  });
+
   it.each([false, true])("shows only the target file in the call (partial: %s)", (isPartial) => {
     const args = { file: "src/file.txt", edits: [{ afterText: "anchor", insert: "inserted text" }] };
     const context = { isPartial, expanded: true } as Parameters<NonNullable<typeof patch.renderCall>>[2];

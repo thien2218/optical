@@ -14,11 +14,14 @@ describe("patch registration", () => {
   const range = { startText: "[", endText: "]", replacement: "" };
   const insertion = { afterText: "anchor", insert: "text" };
 
-  it("accepts range and insertion edits in one call", () => {
+  it.each([
+    { edits: [range, insertion] },
+    { edits: [{ startText: "[body]", replacement: "" }, insertion] },
+  ])("accepts replacement and insertion edits with optional endText: $edits", ({ edits }) => {
     const { tool, accepts } = setup("patch");
 
     expect(tool.name).toBe("patch");
-    expect(accepts({ file: "file", edits: [range, insertion] })).toBe(true);
+    expect(accepts({ file: "file", edits })).toBe(true);
   });
 
   it.each([
@@ -38,7 +41,11 @@ describe("move registration", () => {
   const source = { file: "source", startText: "[", endText: "]" };
   const dest = { file: "dest", afterText: "anchor" };
 
-  it.each([{ source, dest }, { source, dest, duplicate: true }])("accepts a block with an optional duplicate flag", (input) => {
+  it.each([
+    { source, dest },
+    { source, dest, duplicate: true },
+    { source: { file: "source", startText: "[block]" }, dest },
+  ])("accepts a block with optional endText and duplicate flag", (input) => {
     const { tool, accepts } = setup("move");
 
     expect(tool.name).toBe("move");

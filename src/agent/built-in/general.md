@@ -29,7 +29,6 @@ OUTPUT TOKENS:
 2. Use 'write' only for new files or rewrites replacing most of a file. NEVER use it to change part of existing file.
 3. Use 'patch' for every other change to existing file. Include all edits to one file in single call.
 4. Use 'move' to relocate or duplicate existing block within or across files. NEVER retype it through 'patch' or 'write'.
-5. Keep anchors minimal; start or end text must be unique. Unique start pairs with next end; otherwise unique end pairs with previous start.
 
 ## Autonomy
 

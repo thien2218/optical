@@ -54,6 +54,19 @@ async function setup(source = "before[block]after", dest = "target!") {
 }
 
 describe("move tool", () => {
+  it.each([false, true])("transfers only startText without endText (duplicate: %s)", async (duplicate) => {
+    const fixture = await setup();
+
+    await fixture.run({
+      ...fixture.input,
+      source: { file: "source", startText: "[block]" },
+      duplicate,
+    });
+
+    expect(await fixture.contents("dest")).toBe("target[block]!");
+    expect(await fixture.contents("source")).toBe(duplicate ? "before[block]after" : "beforeafter");
+  });
+
   it("shows only source and destination paths in the call", () => {
     const args = {
       source: { file: "src/old.ts", startText: "start", endText: "end" },

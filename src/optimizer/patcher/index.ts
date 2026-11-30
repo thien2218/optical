@@ -12,6 +12,31 @@ import { Type } from "typebox";
 import { isRecord, normalizeToolPath, renderCallText } from "../../utils.js";
 import { findAnchor, findRange } from "../mover/match.js";
 
+const DESCRIPTION = [
+  "Edit existing file using boundary anchors instead of reproducing full old text.",
+  "Use { startText, replacement } to replace literal text; add endText to extend range. Empty replacement deletes selection.",
+  "Use { afterText, insert } to insert immediately after anchor; don't re-emit surrounding text.",
+  "",
+  "Anchors:",
+  "- Literal file text. Keep minimal; extend only to disambiguate",
+  "- Without endText: startText must be unique; range is startText only",
+  "- With endText: non-overlapping anchors; at least one unique. Unique start pairs with next end; otherwise unique end pairs with previous start",
+  "- Insertion: afterText must be unique",
+  "- All edits match original file. No overlapping ranges, interior insertions, or same-position insertions",
+  "- Replacement and insertion written verbatim. Include needed newlines and indentation",
+  "",
+  "Example:",
+  "```json",
+  "{",
+  '  "file": "src/app.ts",',
+  '  "edits": [',
+  '    { "startText": "function greet() {", "endText": "\\n}", "replacement": "function greet() {\\n  return \\"Hello, world!\\";\\n}" },',
+  '    { "afterText": "// Helpers\\n", "insert": "const enabled = true;\\n" }',
+  "  ]",
+  "}",
+  "```",
+].join("\n");
+
 function displayText(text: string) {
   return stripVTControlCharacters(text)
     .replace(/\r\n?/g, "\n")
@@ -21,7 +46,7 @@ function displayText(text: string) {
 const patch = defineTool({
   name: "patch",
   label: "patch",
-  description: "Edit file using boundary anchors instead of reproducing old text.",
+  description: DESCRIPTION,
   parameters: Type.Object({
     file: Type.String({ description: "Existing file, relative to cwd or absolute" }),
     edits: Type.Array(
@@ -29,29 +54,28 @@ const patch = defineTool({
         Type.Object(
           {
             startText: Type.String({
-              description:
-                "Literal start of replaced range that doesn't overlap with end, inclusive",
+              description: "Literal start anchor of replaced range, inclusive",
               minLength: 1,
             }),
-            endText: Type.String({
-              description:
-                "Literal end of replaced range that doesn't overlap with start, inclusive",
-              minLength: 1,
-            }),
+            endText: Type.Optional(
+              Type.String({
+                description: "Literal end anchor of replaced range, inclusive",
+                minLength: 1,
+              }),
+            ),
             replacement: Type.String({ description: "Replacement text; empty deletes the range" }),
           },
-          { additionalProperties: false, description: "Replace text in range" },
+          { additionalProperties: false },
         ),
         Type.Object(
           {
-            afterText: Type.String({ description: "Unique literal anchor", minLength: 1 }),
+            afterText: Type.String({
+              description: "Unique literal anchor to append text",
+              minLength: 1,
+            }),
             insert: Type.String({ description: "Text to insert verbatim" }),
           },
-          {
-            additionalProperties: false,
-            description:
-              "Insert text immediately after anchor. Use for pure insertions instead of replacing range with re-emitted surrounding text",
-          },
+          { additionalProperties: false },
         ),
       ]),
       { minItems: 1 },
