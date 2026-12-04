@@ -45,6 +45,7 @@ async function setup() {
     },
     runtime: { agent: "planner", meta: { description: "Test planner" }, systemPrompt: "" },
     exec: vi.fn<Subsession["exec"]>(),
+    steer: vi.fn<Subsession["steer"]>(),
     dispose: vi.fn<Subsession["dispose"]>(),
   };
   await storePlans(cwd, { [PLAN_ID]: planMetadata() });

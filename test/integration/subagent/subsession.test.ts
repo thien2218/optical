@@ -22,6 +22,29 @@ async function setup() {
 
 
 describe("subsession turns", () => {
+  it("rejects steering left queued when the SDK finishes during message submission", async () => {
+    const { child, session, turns } = await setup();
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const submitted = Promise.withResolvers<void>();
+    turns.push(async () => { started.resolve(); await finish.promise; });
+    session.steer.mockImplementation(async () => { await submitted.promise; return "queued"; });
+    Object.defineProperty(session, "pendingMessageCount", { value: 1 });
+    const execution = child.exec("Task");
+    await started.promise;
+    const rejected = expect(child.steer("Follow-up")).rejects.toThrow("finished before accepting");
+    try {
+      finish.resolve();
+      await execution;
+      submitted.resolve();
+      await rejected;
+    } finally {
+      finish.resolve();
+      submitted.resolve();
+      await execution;
+    }
+  });
+
   it("publishes progress, final text, tool counts, and context usage", async () => {
     const { child, session, turns, snapshots } = await setup();
     session.getContextUsage.mockReturnValue({ tokens: 25, contextWindow: 100, percent: 25 });

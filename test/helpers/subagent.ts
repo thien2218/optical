@@ -5,6 +5,7 @@ import {
   createEventBus,
   type AgentSession,
   type AgentSessionEvent,
+  type ExtensionAPI,
   type ExtensionContext,
   type ExtensionToolContext,
   type SessionManager,
@@ -21,6 +22,7 @@ export type SessionTurn = (session: ReturnType<typeof sdkSession>) => void | Pro
 export function sdkSession(manager: SessionManager, turns: SessionTurn[]): {
   sessionId: string;
   messages: AgentSession["messages"];
+  readonly isStreaming: boolean;
   bindExtensions: Mock<AgentSession["bindExtensions"]>;
   getAllTools: Mock<() => { name: string }[]>;
   setActiveToolsByName: Mock<AgentSession["setActiveToolsByName"]>;
@@ -29,13 +31,16 @@ export function sdkSession(manager: SessionManager, turns: SessionTurn[]): {
   emit(event: AgentSessionEvent): void;
   listenerCount(): number;
   prompt: Mock<AgentSession["prompt"]>;
+  steer: Mock<AgentSession["steer"]>;
   abort: Mock<AgentSession["abort"]>;
   extensionRunner: { emit: Mock<(...args: unknown[]) => Promise<void>> };
   dispose: Mock<AgentSession["dispose"]>;
 } {
   const listeners = new Set<Parameters<AgentSession["subscribe"]>[0]>();
+  let streaming = false;
   const session = {
     sessionId: manager.getSessionId(),
+    get isStreaming() { return streaming; },
     messages: manager.buildSessionContext().messages,
     bindExtensions: vi.fn<AgentSession["bindExtensions"]>().mockResolvedValue(undefined),
     getAllTools: vi.fn(() => [{ name: "read" }, { name: "bash" }]),
@@ -56,21 +61,41 @@ export function sdkSession(manager: SessionManager, turns: SessionTurn[]): {
     },
     listenerCount: () => listeners.size,
     prompt: vi.fn<AgentSession["prompt"]>(async () => {
-      const turn = turns.shift();
-      if (turn) await turn(session);
-      else session.emit({ type: "message_end", message: assistantMessage("Complete") });
+      streaming = true;
+      try {
+        const turn = turns.shift();
+        if (turn) await turn(session);
+        else session.emit({ type: "message_end", message: assistantMessage("Complete") });
+      } finally {
+        streaming = false;
+      }
     }),
     abort: vi.fn<AgentSession["abort"]>().mockResolvedValue(undefined),
+    steer: vi.fn<AgentSession["steer"]>().mockResolvedValue("queued"),
     extensionRunner: { emit: vi.fn<(...args: unknown[]) => Promise<void>>().mockResolvedValue(undefined) },
     dispose: vi.fn<AgentSession["dispose"]>(),
   };
   return session;
 }
 
-export async function subagentSetup() {
+export async function subagentSetup(): Promise<Awaited<ReturnType<typeof agentWorkspace>> & {
+  extension: ReturnType<typeof recordExtension>;
+  state: ReturnType<typeof createState>;
+  ctx: ExtensionToolContext;
+  ui: ReturnType<typeof commandContext>["ui"];
+  tui: ReturnType<typeof commandContext>["tui"];
+  keybindings: ReturnType<typeof commandContext>["keybindings"];
+  modelRegistry: { find: Mock<ExtensionContext["modelRegistry"]["find"]> };
+  request: SubsessionRequest;
+  snapshots: SubsessionSnapshot[];
+  turns: SessionTurn[];
+  sessions: ReturnType<typeof sdkSession>[];
+  sendMessage: Mock<ExtensionAPI["sendMessage"]>;
+}> {
   const workspace = await agentWorkspace();
   await writeFile(join(workspace.local, "worker.md"), "---\ndescription: Test worker\n---\nWorker instructions\n");
-  const extension = recordExtension({ events: createEventBus() });
+  const sendMessage: Mock<ExtensionAPI["sendMessage"]> = vi.fn();
+  const extension = recordExtension({ events: createEventBus(), sendMessage, registerMessageRenderer: vi.fn() });
   const state = createState(extension.api, {
     name: "assistant", body: "Parent instructions", meta: { description: "Parent" }, filePath: "",
   }, "assistant");
@@ -91,5 +116,5 @@ export async function subagentSetup() {
     sessions.push(session);
     return { session: session as unknown as AgentSession } as Awaited<ReturnType<typeof createAgentSession>>;
   });
-  return { ...workspace, extension, state, ctx, ui: context.ui, modelRegistry, request, snapshots, turns, sessions };
+  return { ...workspace, extension, state, ctx, ui: context.ui, modelRegistry, request, snapshots, turns, sessions, sendMessage, tui: context.tui, keybindings: context.keybindings };
 }

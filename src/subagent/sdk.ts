@@ -83,7 +83,27 @@ export async function createSdkSession(
   request: SubsessionRequest,
   runtime: RuntimeConfig,
 ): Promise<AgentSession> {
+  const opening = initializeSession(request, runtime);
+  const signal = request.signal;
+  if (!signal) return opening;
+  const aborted = Promise.withResolvers<never>();
+  const onAbort = () => aborted.reject(signal.reason);
+  signal.addEventListener("abort", onAbort, { once: true });
+  if (signal.aborted) onAbort();
+  try {
+    return await Promise.race([opening, aborted.promise]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
+async function initializeSession(
+  request: SubsessionRequest,
+  runtime: RuntimeConfig,
+): Promise<AgentSession> {
+  request.signal?.throwIfAborted();
   const sessionManager = await openSessionManager(request);
+  request.signal?.throwIfAborted();
   const modelId = runtime.meta.model;
   const model = modelId
     ? request.ctx.modelRegistry.find(
@@ -103,6 +123,7 @@ export async function createSdkSession(
     extensionFactories: createSubsessionBridge(runtime, request),
   });
   await resourceLoader.reload();
+  request.signal?.throwIfAborted();
 
   const { session } = await createAgentSession({
     cwd: request.ctx.cwd,
@@ -114,10 +135,13 @@ export async function createSdkSession(
   });
 
   try {
+    // The SDK has no startup signal; cancelled late arrivals must still be disposed.
+    request.signal?.throwIfAborted();
     await session.bindExtensions({
       mode: "print",
-      uiContext: request.ctx.hasUI ? request.ctx.ui : undefined,
+      uiContext: request.ctx.hasUI ? (request.ui ?? request.ctx.ui) : undefined,
     });
+    request.signal?.throwIfAborted();
   } catch (error) {
     session.dispose();
     throw error;

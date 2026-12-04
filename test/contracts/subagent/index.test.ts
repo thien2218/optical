@@ -17,6 +17,7 @@ afterEach(() => { vi.clearAllMocks(); vi.mocked(createAgentSession).mockReset();
 
 async function setup() {
   const fixture = await subagentSetup();
+  fixture.ctx = { ...fixture.ctx, hasUI: false };
   subagent(fixture.extension.api);
   const tool = fixture.extension.tool("subagent");
   const run = (id = "call", signal?: AbortSignal, onUpdate = vi.fn()) =>
@@ -83,14 +84,32 @@ describe("subagent tool contract", () => {
   });
 
   it("forwards cancellation and returns aborted details rather than done", async () => {
+    const { run, sessions, turns } = await setup();
+    const controller = new AbortController();
+    const started = Promise.withResolvers<void>();
+    const aborted = Promise.withResolvers<void>();
+    turns.push(async (session) => {
+      session.abort.mockImplementation(async () => { aborted.resolve(); });
+      started.resolve();
+      await aborted.promise;
+    });
+    const running = run("call", controller.signal);
+    await started.promise;
+    controller.abort();
+    const result = await running;
+    expect(result.details).toMatchObject({ status: "aborted" });
+    expect(sessions[0]!.prompt).toHaveBeenCalledOnce();
+    expect(sessions[0]!.abort).toHaveBeenCalledOnce();
+    expect(sessions[0]!.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("returns aborted details without allocating a session when cancelled before startup", async () => {
     const { run, sessions } = await setup();
     const controller = new AbortController();
     controller.abort();
-    const result = await run("call", controller.signal);
+    const result = await run("cancelled", controller.signal);
     expect(result.details).toMatchObject({ status: "aborted" });
-    expect(sessions[0]!.prompt).not.toHaveBeenCalled();
-    expect(sessions[0]!.abort).toHaveBeenCalledOnce();
-    expect(sessions[0]!.dispose).toHaveBeenCalledOnce();
+    expect(sessions).toEqual([]);
   });
 });
 

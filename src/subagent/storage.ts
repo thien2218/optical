@@ -31,6 +31,20 @@ async function loadStore(cwd: string) {
   return readJson<StoredSubsessions>(getPiPath("subsessions", cwd), {});
 }
 
+export async function listSubsessions(cwd: string, pid: string) {
+  const store = await loadStore(cwd);
+  return Object.entries(store).filter(([, session]) => session.pid === pid);
+}
+
+export async function loadSubsessionMessages(cwd: string, id: string, pid: string) {
+  if (!(await findSubsession(cwd, id, pid))) throw new Error(`Subsession not found: ${id}`);
+  const file = await findSubsessionFile(cwd, id);
+  if (!file) throw new Error(`Subsession transcript not found: ${id}`);
+  return SessionManager.open(file.path, file.dir, cwd)
+    .getBranch()
+    .flatMap((entry) => (entry.type === "message" ? [entry.message] : []));
+}
+
 export async function findSubsession(cwd: string, id?: string, pid?: string) {
   if (!id) return null;
   const subsessions = await loadStore(cwd);
@@ -54,6 +68,7 @@ export async function saveSubsession(cwd: string, subsession: Subsession) {
       pid: subsession.pid,
       title: subsession.title,
       usage: subsession.result.usage,
+      ...(subsession.name ? { name: subsession.name, status: subsession.result.status } : {}),
     };
     await writeJson(storePath, subsessions);
   });

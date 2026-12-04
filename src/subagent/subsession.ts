@@ -1,7 +1,13 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { createErrorResult, formatToolUse, getLastAssistantOutput } from "./helpers.js";
-import { findSubsession, loadSubsessionOutput, resolveRuntime, saveSubsession } from "./storage.js";
+import {
+  findSubsession,
+  loadSubsessionMessages,
+  loadSubsessionOutput,
+  resolveRuntime,
+  saveSubsession,
+} from "./storage.js";
 import type {
   CreateSubsessionParams,
   ExecuteTurnRequest,
@@ -50,6 +56,14 @@ async function executeTurn(request: ExecuteTurnRequest): Promise<SubsessionResul
 
   request.onSnapshot?.(snapshot);
   const unsubscribe = request.session.subscribe((event) => {
+    request.onEvent?.(event);
+    if (event.type === "tool_execution_start") {
+      snapshot.activity = event.toolName;
+      request.onSnapshot(snapshot);
+    } else if (event.type === "tool_execution_end" || event.type === "turn_start") {
+      snapshot.activity = "thinking";
+      request.onSnapshot(snapshot);
+    }
     accumulateUsage(event, snapshot.usage);
     if (event.type !== "message_end" || event.message.role !== "assistant") return;
 
@@ -113,7 +127,8 @@ async function executeTurn(request: ExecuteTurnRequest): Promise<SubsessionResul
 }
 
 async function createSubsession(params: CreateSubsessionParams): Promise<Subsession> {
-  const { cwd, onSnapshot, session, ...rest } = params;
+  const { cwd, onSnapshot, onEvent, session, ...rest } = params;
+  let disposed = false;
 
   const subsession: Subsession = {
     ...rest,
@@ -129,6 +144,7 @@ async function createSubsession(params: CreateSubsessionParams): Promise<Subsess
         signal,
         onSnapshot,
         usage: subsession.result.usage,
+        onEvent,
       });
       try {
         await saveSubsession(cwd, subsession);
@@ -137,8 +153,18 @@ async function createSubsession(params: CreateSubsessionParams): Promise<Subsess
         throw error;
       }
     },
+    async steer(input: string) {
+      if (!session) throw new Error("Subsession unavailable");
+      if (!session.isStreaming)
+        throw new Error("Subagent is finishing; retry the follow-up shortly");
+      const disposition = await session.steer(input);
+      if (disposition === "queued" && !session.isStreaming && session.pendingMessageCount > 0) {
+        throw new Error("Subagent finished before accepting the message; retry the follow-up");
+      }
+    },
     async dispose() {
-      if (!session) return;
+      if (!session || disposed) return;
+      disposed = true;
       try {
         await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
       } finally {
@@ -166,6 +192,8 @@ export async function openSubsession(request: SubsessionRequest): Promise<Subses
     cwd: request.ctx.cwd,
     pid,
     title: "Untitled",
+    name: existing?.name ?? request.name,
+    onEvent: request.onEvent,
     result: {
       status: "done",
       output: "",
@@ -187,6 +215,13 @@ export async function openSubsession(request: SubsessionRequest): Promise<Subses
     }
     params.session = await createSdkSession(request, runtime);
     params.result.id = params.session.sessionId;
+    if (request.onMessages) {
+      const messages =
+        existing && request.id
+          ? await loadSubsessionMessages(request.ctx.cwd, request.id, pid)
+          : [...params.session.messages];
+      request.onMessages(messages);
+    }
     if (existing && request.id) {
       params.title = existing.title;
       params.result.usage = existing.usage;
@@ -194,6 +229,7 @@ export async function openSubsession(request: SubsessionRequest): Promise<Subses
     }
   } catch (error) {
     params.result = createErrorResult(error instanceof Error ? error.message : String(error));
+    if (request.signal?.aborted) params.result.status = "aborted";
     if (params.session && !params.result.id) {
       params.result.id = params.session.sessionId;
     }

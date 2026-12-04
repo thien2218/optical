@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createErrorResult } from "../../../src/subagent/helpers.js";
-import { findSubsession, findSubsessionFile, loadSubsessionOutput, resolveRuntime, saveSubsession, terminateSubsession } from "../../../src/subagent/storage.js";
+import { findSubsession, findSubsessionFile, loadSubsessionMessages, loadSubsessionOutput, resolveRuntime, saveSubsession, terminateSubsession } from "../../../src/subagent/storage.js";
 import type { Subsession } from "../../../src/subagent/types.js";
 import { agentWorkspace } from "../../helpers/agent.js";
 import { assistantMessage } from "../../helpers/commands.js";
@@ -17,7 +17,7 @@ function subsession(overrides: Partial<Subsession> = {}): Subsession {
   return {
     pid: "parent", title: "Existing", runtime: { agent: "worker", meta: { description: "Worker" }, systemPrompt: "Instructions" },
     result: { ...createErrorResult("# Plan: Saved"), id: "child", status: "done" },
-    exec: vi.fn(), dispose: vi.fn(), ...overrides,
+    exec: vi.fn(), steer: vi.fn(), dispose: vi.fn(), ...overrides,
   };
 }
 
@@ -87,6 +87,23 @@ describe("subsession metadata", () => {
 });
 
 describe("subsession transcripts", () => {
+  it("loads the full active transcript only for its owning parent", async () => {
+    const { cwd, directory } = await setup();
+    const manager = SessionManager.create(cwd, directory);
+    const base = manager.appendMessage(assistantMessage("base"));
+    manager.appendMessage(assistantMessage("abandoned"));
+    manager.branch(base);
+    manager.appendMessage(assistantMessage("active"));
+    const child = subsession();
+    child.result.id = manager.getSessionId();
+    await saveSubsession(cwd, child);
+    const messages = await loadSubsessionMessages(cwd, manager.getSessionId(), "parent");
+    expect(messages).toHaveLength(2);
+    expect(JSON.stringify(messages)).toContain("active");
+    expect(JSON.stringify(messages)).not.toContain("abandoned");
+    await expect(loadSubsessionMessages(cwd, manager.getSessionId(), "another-parent")).rejects.toThrow("Subsession not found");
+  });
+
   it("finds matching session and reads last assistant text on the active branch", async () => {
     const { cwd, directory } = await setup();
     const manager = SessionManager.create(cwd, directory);
